@@ -1,0 +1,80 @@
+# Design spec
+
+Shared by the HTML mockup (Phase 1) and the Android app (Phase 2).
+The look borrows genre conventions only (beveled gradient windows, a pointing
+cursor, menu commands). It copies no specific game's art, fonts, names or sounds.
+
+## Palette
+
+| Token | Hex | Use |
+|---|---|---|
+| ink | `#080820` | outlines, inset panels, launch screen |
+| white | `#F8F8F8` | window border, primary text |
+| steel | `#A8B0C8` | inner frames, bar borders |
+| mist | `#D0D8F0` | secondary text (passes 4.5:1 on every window color) |
+| gold | `#F8D030` | cursor-selected text, labels, XP bar |
+| hp-green | `#40C060` | HP bar, level-progress bars |
+| hp-red | `#E04040` | HP bar under 20% |
+| sky | `#05061A` → `#1A2360` | background gradient |
+
+Window colors (EQUIP), each a top-to-bottom gradient:
+
+| Name | Top | Bottom |
+|---|---|---|
+| AZURE (default) | `#101850` | `#3048B8` |
+| EMBER | `#3A0C12` | `#A8302C` |
+| MOSS | `#0C2A16` | `#1F6A38` |
+| DUSK | `#1C0C3A` | `#5E34A0` |
+
+**Window:** gradient fill, 2px white border, 6px radius, a 2px ink ring outside
+and inside the border, and a hard drop shadow offset 4px right and 6px down.
+
+## Type
+
+- **Press Start 2P** (OFL): labels, names, numbers. 9, 10, 11, 14, 16 px.
+- **VT323** (OFL): body text, lists, dialogue. 18–26 px.
+- Both are bundled in the app (Phase 2); the mockup loads them from Google Fonts.
+
+## Home screen (portrait, 390×844 reference)
+
+1. **Party** (top-left): 4 favorite apps. Each has a pixel icon portrait, a name, `LV n` and a level-progress bar.
+2. **Commands** (top-right): ITEMS · MAGIC · EQUIP · STATUS · CONFIG.
+3. **GOLD**: unread notification count. **TIME**: clock and date.
+4. **HUD**: HP = battery %, XP = steps today toward a goal.
+5. **Next quest**: next calendar event; tap to open the calendar.
+6. **Swipe-up hint** for ITEMS, over a starfield and pixel mountains.
+7. **Guide dialogue box**: typewriter text that greets, describes the selected app, and reports actions.
+
+Command menus open as one large window over the top half; the dialogue box stays visible and describes what is selected.
+
+## Interaction
+
+- Tap moves the cursor (blip). Tapping the selected app launches it (boot jingle + wipe to a "NOW LOADING" screen). CONFIG can switch to single-tap launch.
+- ITEMS: search ("FIND ITEM"); select an app, then USE / EQUIP (join party, replacing the last slot) / INFO (Android app details) / DROP (uninstall request).
+- BACK closes a menu (cancel sound). Swipe up from home opens ITEMS.
+- Phase 2 adds long-press on any app for the same USE / EQUIP / INFO / DROP submenu.
+
+## Pixel icons
+
+Mockup: hand-drawn 16×16 sprites with up to 5 colors each.
+App: render each real app icon to 16×16 (or 24×24), map every pixel to the
+nearest color of a limited palette (or median-cut to 8 colors), outline with
+ink, scale back up with nearest-neighbor, and cache on disk.
+
+## Sound
+
+Generated square-wave sequences, no audio files:
+
+| Name | Notes (Hz, seconds) |
+|---|---|
+| blip | 880 for 0.04 |
+| select | 660 for 0.06, 990 for 0.09 |
+| cancel | 520 for 0.06, 330 for 0.09 |
+| cast | 784, 988, 1319 for 0.05 each, 1568 for 0.1 |
+| boot | 523, 659, 784 for 0.08 each, 1047 for 0.18 |
+
+## CRT filter
+
+Toggleable overlay: 1px dark scanline every 3px at 22% black, plus a radial
+vignette to 50% black at the corners. Phase 2: an AGSL shader on Android 13+,
+a Canvas fallback below that.
