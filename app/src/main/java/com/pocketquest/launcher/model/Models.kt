@@ -67,6 +67,8 @@ data class Settings(
     val singleTapLaunch: Boolean = false,
     val pixelIcons: Boolean = true,
     val stepGoal: Int = 8000,
+    /** Turn the home screen with the phone (when Android's auto-rotate is on), or keep it upright. */
+    val rotate: Boolean = true,
 )
 
 sealed interface StepsState {
@@ -135,6 +137,7 @@ sealed interface UiEvent {
     data class SetHaptics(val on: Boolean) : UiEvent
     data class SetSingleTap(val on: Boolean) : UiEvent
     data class SetPixelIcons(val on: Boolean) : UiEvent
+    data class SetRotate(val on: Boolean) : UiEvent
     data object TapQuest : UiEvent
     data object TapGold : UiEvent
     data object TapSteps : UiEvent

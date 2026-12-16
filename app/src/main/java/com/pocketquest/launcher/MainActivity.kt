@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -25,6 +26,8 @@ import com.pocketquest.launcher.hud.GoldListenerService
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.ui.PocketQuestApp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -43,6 +46,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.effects.collect(::handle)
+            }
+        }
+        lifecycleScope.launch {
+            vm.state.map { it.settings.rotate }.distinctUntilChanged().collect { rotate ->
+                // UNSPECIFIED follows Android's own auto-rotate switch.
+                requestedOrientation = if (rotate) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
             }
         }
     }

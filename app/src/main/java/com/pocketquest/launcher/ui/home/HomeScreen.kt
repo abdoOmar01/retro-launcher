@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -101,12 +103,16 @@ fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = 
 
 @Composable
 private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
-    val palette = state.settings.palette
     BoxWithConstraints(modifier.fillMaxSize()) {
+        // Phones on their side, and wide windows: three columns instead of a stack.
+        val landscape = maxWidth > maxHeight
         val m = Metrics(compact = maxHeight < 780.dp)
-        val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
         val swipe = with(LocalDensity.current) { 90.dp.toPx() }
         val menuOpen = state.menu != null
+        // In portrait a menu is drawn over the home screen, which TalkBack must then skip.
+        // In landscape it takes the place of the right-hand columns, so nothing is covered.
+        val covered = !landscape && (menuOpen || state.actionTarget != null)
+        val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
 
         SkyBackground()
         Column(
@@ -120,38 +126,19 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                         onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenMenu(Menu.ITEMS)) },
                     ) { _, dy -> total += dy }
                 }
-                // While a window is open on top, hide the home screen from TalkBack.
-                .then(if (menuOpen || state.actionTarget != null) Modifier.clearAndSetSemantics { } else Modifier)
+                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
-            Row(Modifier.fillMaxWidth().height(topHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PartyWindow(state, onEvent, Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(128.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CommandWindow(state.menu, palette, m.commandRow, onEvent)
-                    GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
-                    TimeWindow(palette, Modifier.weight(1f))
-                }
+            if (landscape) {
+                LandscapeHome(state, onEvent)
+            } else {
+                PortraitHome(state, onEvent, m, topHeight)
             }
-            Spacer(Modifier.height(10.dp))
-            HudWindow(state, onEvent)
-            Spacer(Modifier.height(10.dp))
-            QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
-            }
-            DialogueBox(
-                message = state.message,
-                continues = state.dialogueContinues,
-                palette = palette,
-                textSize = if (m.compact) 21 else 24,
-                onContinue = { onEvent(UiEvent.AdvanceDialogue) },
-                modifier = Modifier.height(m.dialogue),
-            )
         }
 
-        if (menuOpen || state.actionTarget != null) {
+        if (covered) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -178,7 +165,84 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
+private fun ColumnScope.PortraitHome(state: UiState, onEvent: (UiEvent) -> Unit, m: Metrics, topHeight: Dp) {
+    val palette = state.settings.palette
+    Row(Modifier.fillMaxWidth().height(topHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PartyWindow(state, onEvent, Modifier.weight(1f).fillMaxHeight())
+        Column(Modifier.width(128.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CommandWindow(state.menu, palette, m.commandRow, onEvent)
+            GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
+            TimeWindow(palette, Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    HudWindow(state, onEvent)
+    Spacer(Modifier.height(10.dp))
+    QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
+    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+    }
+    DialogueBox(
+        message = state.message,
+        continues = state.dialogueContinues,
+        palette = palette,
+        textSize = if (m.compact) 21 else 24,
+        onContinue = { onEvent(UiEvent.AdvanceDialogue) },
+        modifier = Modifier.height(m.dialogue),
+    )
+}
+
+/**
+ * Party and dialogue on the left; commands and GOLD in the middle; TIME, HUD and the next
+ * quest on the right. Menus and the long-press window take the place of the two right
+ * columns, so the party stays in view, as in an RPG's menu screen.
+ */
+@Composable
+private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
+    val palette = state.settings.palette
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1.2f).fillMaxHeight()) {
+            PartyWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth(), compact = true)
+            DialogueBox(
+                message = state.message,
+                continues = state.dialogueContinues,
+                palette = palette,
+                textSize = 20,
+                onContinue = { onEvent(UiEvent.AdvanceDialogue) },
+                modifier = Modifier.height(100.dp),
+            )
+        }
+        val right = Modifier.weight(1.6f).fillMaxHeight()
+        val target = state.actionTarget
+        when {
+            state.menu != null -> Column(right) {
+                MenuWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+                if (target != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ActionWindow(target, state, onEvent, Modifier.fillMaxWidth())
+                }
+            }
+            target != null -> Column(right) {
+                Spacer(Modifier.weight(1f))
+                ActionWindow(target, state, onEvent, Modifier.fillMaxWidth())
+            }
+            else -> Row(right, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CommandWindow(state.menu, palette, rowHeight = null, onEvent = onEvent, modifier = Modifier.weight(1f))
+                    GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
+                }
+                Column(Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimeWindow(palette, Modifier)
+                    HudWindow(state, onEvent)
+                    QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier, compact: Boolean = false) {
     Column(
         modifier
             .retroWindow(state.settings.palette)
@@ -193,6 +257,7 @@ private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                 app = app,
                 selected = selected,
                 pixelIcons = state.settings.pixelIcons,
+                compact = compact,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 onTap = { onEvent(UiEvent.TapParty(slot)) },
                 onHold = app?.let { { onEvent(UiEvent.LongPress(it)) } },
@@ -202,7 +267,15 @@ private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun PartyRow(app: AppEntry?, selected: Boolean, pixelIcons: Boolean, modifier: Modifier, onTap: () -> Unit, onHold: (() -> Unit)?) {
+private fun PartyRow(
+    app: AppEntry?,
+    selected: Boolean,
+    pixelIcons: Boolean,
+    compact: Boolean,
+    modifier: Modifier,
+    onTap: () -> Unit,
+    onHold: (() -> Unit)?,
+) {
     Box(
         modifier
             .background(if (selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
@@ -217,17 +290,24 @@ private fun PartyRow(app: AppEntry?, selected: Boolean, pixelIcons: Boolean, mod
         ) {
             Box(
                 Modifier
-                    .size(52.dp)
+                    .size(if (compact) 40.dp else 52.dp)
                     .background(Retro.Ink, RoundedCornerShape(3.dp))
                     .border(2.dp, Retro.Steel, RoundedCornerShape(3.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (app != null) AppIcon(app, pixelIcons, 44.dp)
+                if (app != null) AppIcon(app, pixelIcons, if (compact) 34.dp else 44.dp)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp)) {
                 if (app == null) {
                     Txt("EMPTY", Retro.label(11.sp, Retro.Mist))
-                    Txt("Equip from ITEMS", Retro.body(18.sp, Retro.Mist), maxLines = 2)
+                    Txt("Equip from ITEMS", Retro.body(18.sp, Retro.Mist), maxLines = if (compact) 1 else 2)
+                } else if (compact) {
+                    // Short rows: the level and its bar share a line.
+                    Txt(app.displayName, Retro.label(11.sp), maxLines = 1, shrinkToFit = true)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Txt("LV ${app.level}", Retro.body(19.sp, Retro.Mist), maxLines = 1)
+                        PixelBar(app.expPercent / 100f, Retro.Green, Modifier.width(64.dp), height = 7.dp)
+                    }
                 } else {
                     Txt(app.displayName, Retro.label(11.sp), maxLines = 1, shrinkToFit = true)
                     Txt("LV ${app.level}", Retro.body(20.sp, Retro.Mist))
@@ -239,9 +319,9 @@ private fun PartyRow(app: AppEntry?, selected: Boolean, pixelIcons: Boolean, mod
 }
 
 @Composable
-private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp, onEvent: (UiEvent) -> Unit) {
+private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp?, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .retroWindow(palette)
             .padding(horizontal = 2.dp, vertical = 4.dp),
@@ -252,7 +332,8 @@ private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp,
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(rowHeight)
+                    // With no fixed height the rows share the window's height (landscape).
+                    .then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier.weight(1f).heightIn(min = 28.dp))
                     .retroClick("Open ${menu.name.lowercase()}") { onEvent(UiEvent.OpenMenu(menu)) },
                 contentAlignment = Alignment.CenterStart,
             ) {

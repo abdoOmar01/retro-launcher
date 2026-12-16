@@ -26,6 +26,7 @@ class SettingsStore(private val context: Context) {
         val singleTap = booleanPreferencesKey("single_tap")
         val pixelIcons = booleanPreferencesKey("pixel_icons")
         val stepGoal = intPreferencesKey("step_goal")
+        val rotate = booleanPreferencesKey("rotate")
         val party = stringPreferencesKey("party")
         val launches = stringPreferencesKey("launches")
         val log = stringPreferencesKey("log")
@@ -52,6 +53,7 @@ class SettingsStore(private val context: Context) {
             singleTapLaunch = this[Keys.singleTap] ?: false,
             pixelIcons = this[Keys.pixelIcons] ?: true,
             stepGoal = this[Keys.stepGoal] ?: 8000,
+            rotate = this[Keys.rotate] ?: true,
         ),
         party = this[Keys.party]?.split('\n')?.filter { it.isNotBlank() },
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -68,6 +70,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.singleTap] = next.singleTapLaunch
             p[Keys.pixelIcons] = next.pixelIcons
             p[Keys.stepGoal] = next.stepGoal
+            p[Keys.rotate] = next.rotate
         }
     }
 

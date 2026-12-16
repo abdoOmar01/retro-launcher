@@ -493,6 +493,7 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         ToggleRow("LAUNCH", "Taps to open an app", listOf("1" to s.singleTapLaunch, "2" to !s.singleTapLaunch)) {
             onEvent(UiEvent.SetSingleTap(it == 0))
         }
+        ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
         RetroButton("SET AS HOME APP", Modifier.fillMaxWidth().height(52.dp), filled = true, size = 10.sp) { onEvent(UiEvent.SetAsHome) }
         Txt("Fonts: Press Start 2P and VT323, SIL Open Font License.", Retro.body(18.sp, Retro.Mist))
     }

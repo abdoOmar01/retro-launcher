@@ -57,7 +57,9 @@ Play Store.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
 - **EQUIP**: window color (Azure, Ember, Moss, Dusk), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
-- **CONFIG**: sound, haptics, one or two taps to open, set as home app.
+- **CONFIG**: sound, haptics, one or two taps to open, turn with the phone, set as home app.
+- **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
+  HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
 - **HUD**: HP = battery, XP = steps today, GOLD = unread notifications, NEXT QUEST = your
   next calendar event. Each one is off until you tap it and allow access; the launcher works
   without any of them.
@@ -77,7 +79,7 @@ event's title and time.
 - PARTY SKILLS shows shortcuts for the 4 party members only, not for every app.
 - Text follows the phone's font size up to 1.3x normal. The home screen is one fixed screen of
   windows, so larger settings are held at 1.3x; at large sizes ITEMS switches to one column.
-- Not yet: widgets, a party bigger than 4, landscape.
+- Not yet: widgets, a party bigger than 4.
 
 ## Build it
 

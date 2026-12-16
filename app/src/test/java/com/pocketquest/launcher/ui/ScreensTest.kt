@@ -188,6 +188,37 @@ class ScreensTest {
         snap("12-short-screen")
     }
 
+    // ---- Landscape: three columns; menus replace the right two ----
+
+    @Test fun landscapeHome() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(base)
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        rule.onNodeWithText("Team sync").assertIsDisplayed()
+        rule.onNodeWithText("CONFIG").assertIsDisplayed()
+        snap("19-landscape")
+    }
+
+    @Test fun landscapeSmallPhone() {
+        // A small phone on its side, after the status and navigation bars: about 300dp tall.
+        RuntimeEnvironment.setQualifiers("w700dp-h300dp-land-xhdpi")
+        show(base)
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        rule.onNodeWithText("Team sync").assertIsDisplayed()
+        rule.onNodeWithText("BROWSER").assertIsDisplayed()
+        snap("20-landscape-small")
+    }
+
+    @Test fun landscapeMenuKeepsThePartyInView() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(base.copy(menu = Menu.ITEMS, itemCursor = "app.Maps"))
+        rule.onNodeWithText("PHONE").assertIsDisplayed()
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("PHONE").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapParty(0)), events)
+        snap("21-landscape-items")
+    }
+
     // ---- Large system text: followed up to 1.3x, and the screen still fits ----
 
     @Test fun largestTextOnShortScreen() {

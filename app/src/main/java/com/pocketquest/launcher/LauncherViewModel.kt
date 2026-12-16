@@ -202,6 +202,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.SetPixelIcons -> changeSettings(
                 if (event.on) "Icons are now pixel art." else "Icons now look like the originals.",
             ) { it.copy(pixelIcons = event.on) }
+            is UiEvent.SetRotate -> changeSettings(
+                if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
+            ) { it.copy(rotate = event.on) }
             UiEvent.TapQuest -> tapQuest()
             UiEvent.TapGold -> tapGold()
             UiEvent.TapSteps -> tapSteps()
