@@ -14,6 +14,31 @@ data class AppEntry(
     val displayName: String get() = label.uppercase()
 }
 
+/**
+ * An app shortcut, shown in MAGIC as one of a party member's skills ("New message",
+ * "Navigate home"). [key] is "package/id#userSerial"; [iconStamp] changes when the icon does.
+ */
+data class AppShortcut(
+    val key: String,
+    val appKey: String,
+    val packageName: String,
+    val id: String,
+    val userSerial: Long,
+    val label: String,
+    val iconStamp: Long = 0,
+)
+
+/** What MAGIC knows about the party's app shortcuts. */
+sealed interface Skills {
+    data object Loading : Skills
+
+    /** Android only shares app shortcuts with the default home app. */
+    data object NotHome : Skills
+
+    /** Shortcuts per party member's [AppEntry.key]; members without any are left out. */
+    data class Known(val byApp: Map<String, List<AppShortcut>>) : Skills
+}
+
 enum class Menu { ITEMS, MAGIC, EQUIP, STATUS, CONFIG }
 
 /** Window colors. Values are ARGB. */
@@ -86,6 +111,7 @@ data class UiState(
     val log: List<LogEntry> = emptyList(),
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
+    val skills: Skills = Skills.Loading,
 ) {
     val filteredApps: List<AppEntry>
         get() {
@@ -114,11 +140,16 @@ sealed interface UiEvent {
     data object TapSteps : UiEvent
     data object SetAsHome : UiEvent
     data object AdvanceDialogue : UiEvent
+    data class UseSkill(val skill: AppShortcut) : UiEvent
+
+    /** The A–Z strip in ITEMS jumped to [letter]; the list scrolls itself, this only plays the blip. */
+    data class Jump(val letter: Char) : UiEvent
 }
 
 /** One-off actions the Activity performs (they need an Activity context). */
 sealed interface Effect {
     data class Launch(val app: AppEntry) : Effect
+    data class LaunchSkill(val skill: AppShortcut, val app: AppEntry) : Effect
     data class ShowInfo(val app: AppEntry) : Effect
     data class Uninstall(val app: AppEntry) : Effect
     data class CastSpell(val spell: Spell) : Effect

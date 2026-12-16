@@ -25,6 +25,7 @@ import com.pocketquest.launcher.hud.readNextQuest
 import com.pocketquest.launcher.hud.stepPermission
 import com.pocketquest.launcher.hud.stepTotalFlow
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.ItemAction
@@ -32,6 +33,7 @@ import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
+import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -82,6 +84,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var afterPages: (() -> Unit)? = null
     private var goldGuideShowing = false
     private var stepsJob: Job? = null
+    private var skillsJob: Job? = null
 
     init {
         val installed = apps.changes().map { apps.load() }.flowOn(Dispatchers.IO)
@@ -90,6 +93,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val list = raw.map { it.copy(launches = snap.launches[it.key] ?: 0) }
                 val byKey = list.associateBy { it.key }
                 val partyKeys = snap.party ?: withContext(Dispatchers.IO) { apps.defaultParty(list) }.also { store.saveParty(it) }
+                val partyBefore = _state.value.party.map { it.key }
                 _state.update { s ->
                     s.copy(
                         loading = false,
@@ -102,6 +106,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 if (showingGreeting) say(greeting(), greeting = true)
+                if (_state.value.menu == Menu.MAGIC && _state.value.party.map { it.key } != partyBefore) refreshSkills()
             }
         }
         viewModelScope.launch {
@@ -128,6 +133,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onResume() {
         _state.update { it.copy(launching = null) }
         startSteps()
+        // Back from Android's home-app picker or an app update: the skills may have changed.
+        if (_state.value.menu == Menu.MAGIC) refreshSkills()
         viewModelScope.launch { refreshQuest() }
         if (notificationAccessEnabled(context)) {
             if (GoldCounter.count.value == null) {
@@ -154,6 +161,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(launching = null) }
         sfx(Sfx.CANCEL)
         say("${app.displayName} would not start. It may have been removed.")
+    }
+
+    fun onSkillFailed(skill: AppShortcut) {
+        _state.update { it.copy(launching = null) }
+        sfx(Sfx.CANCEL)
+        say("The skill fizzled. ${skill.label} is no longer on offer.")
+        refreshSkills()
     }
 
     fun onNothingToHandle() {
@@ -192,6 +206,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             UiEvent.TapGold -> tapGold()
             UiEvent.TapSteps -> tapSteps()
             UiEvent.AdvanceDialogue -> advanceDialogue()
+            is UiEvent.UseSkill -> useSkill(event.skill)
+            is UiEvent.Jump -> sfx(Sfx.BLIP, haptic = true)
             UiEvent.SetAsHome -> {
                 sfx(Sfx.SELECT)
                 say("Pick Pocket Quest as your home app on the next screen.")
@@ -236,10 +252,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         sfx(Sfx.SELECT)
         armedSlot = -1
         _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null) }
+        if (menu == Menu.MAGIC) refreshSkills()
         say(
             when (menu) {
                 Menu.ITEMS -> "Your bag holds ${_state.value.apps.size} items. Tap one to inspect, tap again to use."
-                Menu.MAGIC -> "Which spell will you cast?"
+                Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
                 Menu.EQUIP -> "Change your gear: window color, CRT filter and icon style."
                 Menu.STATUS -> "Your vital signs, read from the phone."
                 Menu.CONFIG -> "Adjust how this world behaves."
@@ -383,20 +400,49 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun launch(app: AppEntry) {
+    private fun useSkill(skill: AppShortcut) {
+        val app = _state.value.apps.firstOrNull { it.key == skill.appKey }
+        if (app == null) {
+            onSkillFailed(skill)
+            return
+        }
+        launch(app, skill)
+    }
+
+    /** Opens [app], or one of its shortcuts when [skill] is given, after the screen wipe. */
+    private fun launch(app: AppEntry, skill: AppShortcut? = null) {
         if (_state.value.launching != null) return
         armedSlot = -1
         sfx(Sfx.BOOT, haptic = true)
         _state.update { it.copy(launching = app, menu = null, actionTarget = null, itemCursor = null, query = "") }
-        say("You used ${app.displayName}. Welcome back, hero.")
+        say(if (skill == null) "You used ${app.displayName}. Welcome back, hero." else "${app.displayName} used ${skill.label}!")
+        val logText = if (skill == null) "Used ${app.displayName}" else "${app.displayName}: ${skill.label}"
         viewModelScope.launch {
-            store.recordLaunch(app.key, LogEntry(timeNow(), app.key, "Used ${app.displayName}"))
+            store.recordLaunch(app.key, LogEntry(timeNow(), app.key, logText))
         }
         viewModelScope.launch {
             delay(WIPE_MILLIS)
-            send(Effect.Launch(app))
+            send(if (skill == null) Effect.Launch(app) else Effect.LaunchSkill(skill, app))
             delay(1_500)
             _state.update { if (it.launching?.key == app.key) it.copy(launching = null) else it }
+        }
+    }
+
+    // ---- Skills (app shortcuts) -------------------------------------------------------------
+
+    /** Reads the party's app shortcuts again. Done when MAGIC opens, so they are never stale. */
+    private fun refreshSkills() {
+        skillsJob?.cancel()
+        val party = _state.value.party
+        skillsJob = viewModelScope.launch {
+            val skills = withContext(Dispatchers.IO) {
+                if (!apps.canReadShortcuts()) {
+                    Skills.NotHome
+                } else {
+                    Skills.Known(party.associate { it.key to apps.shortcuts(it) }.filterValues { it.isNotEmpty() })
+                }
+            }
+            _state.update { it.copy(skills = skills) }
         }
     }
 

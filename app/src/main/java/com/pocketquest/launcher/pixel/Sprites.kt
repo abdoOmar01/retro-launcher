@@ -74,4 +74,12 @@ object Sprites {
         "...kakbbbbkak", "...kakbbbbkak", "...kakkkkkkak", "...kaaaaaaaak", "...kaaakkaaak", "...kaaakkaaak",
         "...kaaaaaaaak", "....kkkkkkkk",
     )
+
+    /** A rolled scroll: stands in for a skill (app shortcut) whose icon hasn't loaded. */
+    val scroll = sprite16(
+        mapOf('p' to 0xFFF0D8A0, 's' to 0xFFC8A060, 'r' to 0xFFE04040),
+        "", ".kkkkkkkkkkkkkk", "kssssssssssssssk", ".kkkkkkkkkkkkkk", "..kppppppppppk", "..kpkkkkkkkppk",
+        "..kppppppppppk", "..kpkkkkkppppk", "..kppppppppppk", "..kpkkkkkkkppk", "..kppppppprrpk",
+        "..kpkkkkpprrpk", ".kkkkkkkkkkkkkk", "kssssssssssssssk", ".kkkkkkkkkkkkkk",
+    )
 }

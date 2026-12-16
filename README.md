@@ -49,9 +49,12 @@ Play Store.
 - **Party**: 4 favorite apps with pixel-art portraits and a level that grows the more you
   open them. Tap once to point at one, tap again to open it (CONFIG can switch to one tap).
   Hold for USE / REMOVE / INFO / DROP.
-- **ITEMS**: every app, with search. Pick one, then USE, EQUIP (join the party), INFO
-  (Android's app info) or DROP (Android's uninstall prompt). Swipe up on the home screen to open it.
-- **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer).
+- **ITEMS**: every app, with search and an A–Z strip (tap a letter or drag along it). Pick one,
+  then USE, EQUIP (join the party), INFO (Android's app info) or DROP (Android's uninstall
+  prompt). Swipe up on the home screen to open it.
+- **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer), and
+  **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
+  Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
 - **EQUIP**: window color (Azure, Ember, Moss, Dusk), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG**: sound, haptics, one or two taps to open, set as home app.
@@ -71,7 +74,8 @@ event's title and time.
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
-- Not yet: app shortcuts in MAGIC, A–Z jump in ITEMS, widgets, a party bigger than 4, landscape.
+- PARTY SKILLS shows shortcuts for the 4 party members only, not for every app.
+- Not yet: widgets, a party bigger than 4, landscape.
 
 ## Build it
 

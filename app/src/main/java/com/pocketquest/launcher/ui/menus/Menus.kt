@@ -2,11 +2,15 @@ package com.pocketquest.launcher.ui.menus
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,24 +21,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pocketquest.launcher.model.Alphabet
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -44,14 +64,16 @@ import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
 import com.pocketquest.launcher.ui.components.PixelHand
 import com.pocketquest.launcher.ui.components.RetroButton
+import com.pocketquest.launcher.ui.components.SkillIcon
 import com.pocketquest.launcher.ui.components.SpriteImage
-import com.pocketquest.launcher.ui.components.blockTouches
 import com.pocketquest.launcher.ui.components.Txt
+import com.pocketquest.launcher.ui.components.blockTouches
 import com.pocketquest.launcher.ui.components.inset
 import com.pocketquest.launcher.ui.components.retroClick
 import com.pocketquest.launcher.ui.components.retroWindow
 import com.pocketquest.launcher.ui.theme.Retro
 import java.text.NumberFormat
+import kotlinx.coroutines.launch
 
 /** The big window a command opens over the top of the home screen. */
 @Composable
@@ -108,14 +130,45 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             Txt(if (state.loading) "Opening your bag..." else "No item by that name.", Retro.body(22.sp, Retro.Mist))
         }
     } else {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(apps, key = { it.key }) { app ->
-                ItemRow(app, state.itemCursor == app.key, state.settings.pixelIcons, onEvent)
+        val grid = rememberLazyGridState()
+        val scope = rememberCoroutineScope()
+        val letters = remember(apps) { Alphabet.index(apps) }
+        val current by remember(apps) { derivedStateOf { apps.getOrNull(grid.firstVisibleItemIndex)?.let { Alphabet.letterOf(it.label) } } }
+        var scrubbing by remember { mutableStateOf<Char?>(null) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = grid,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(apps, key = { it.key }) { app ->
+                        ItemRow(app, state.itemCursor == app.key, state.settings.pixelIcons, onEvent)
+                    }
+                }
+                // While searching the list is short already, so the strip steps aside.
+                if (state.query.isBlank() && letters.size >= 3) {
+                    LetterStrip(
+                        letters = letters,
+                        current = current,
+                        onPick = { letter, index ->
+                            scope.launch { grid.scrollToItem(index) }
+                            onEvent(UiEvent.Jump(letter))
+                        },
+                        onScrub = { scrubbing = it },
+                        modifier = Modifier.width(28.dp).fillMaxHeight(),
+                    )
+                }
+            }
+            scrubbing?.let { letter ->
+                Box(
+                    Modifier.align(Alignment.Center).size(80.dp).retroWindow(state.settings.palette).clearAndSetSemantics { },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Txt(letter.toString(), Retro.label(30.sp, Retro.Gold), maxLines = 1)
+                }
             }
         }
     }
@@ -141,6 +194,66 @@ private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, onEve
         ) {
             AppIcon(app, pixelIcons, 32.dp)
             Txt(app.label, Retro.body(21.sp), maxLines = 2)
+        }
+    }
+}
+
+/**
+ * The A–Z strip beside ITEMS. Tap a letter, or drag along the strip, to jump to the first
+ * app filed under it; the letter of the top row is lit in gold.
+ */
+@Composable
+private fun LetterStrip(
+    letters: List<Pair<Char, Int>>,
+    current: Char?,
+    onPick: (Char, Int) -> Unit,
+    onScrub: (Char?) -> Unit,
+    modifier: Modifier,
+) {
+    val pick by rememberUpdatedState(onPick)
+    val scrub by rememberUpdatedState(onScrub)
+    Column(
+        modifier
+            .inset()
+            .padding(vertical = 4.dp)
+            .pointerInput(letters) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    var last = -1
+                    fun pickAt(y: Float) {
+                        val i = (y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                        if (i == last) return
+                        last = i
+                        val (letter, index) = letters[i]
+                        scrub(letter)
+                        pick(letter, index)
+                    }
+                    pickAt(down.position.y)
+                    down.consume()
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        pickAt(change.position.y)
+                        change.consume()
+                    }
+                    scrub(null)
+                }
+            },
+    ) {
+        letters.forEach { (letter, index) ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = "Jump to $letter"
+                        role = Role.Button
+                        onClick { pick(letter, index); true }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Txt(letter.toString(), Retro.label(8.sp, if (letter == current) Retro.Gold else Retro.Mist), maxLines = 1)
+            }
         }
     }
 }
@@ -187,7 +300,7 @@ private fun spellSprite(spell: Spell) = when (spell) {
 
 @Composable
 private fun ColumnScope.MagicMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
-    Txt("Quick actions. Tap a spell to cast it.", Retro.body(20.sp, Retro.Mist))
+    Txt("Spells, then your party's skills. Tap one to cast it.", Retro.body(20.sp, Retro.Mist))
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Spell.entries.forEach { spell ->
             Row(
@@ -211,6 +324,56 @@ private fun ColumnScope.MagicMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 }
             }
         }
+        PartySkills(state, onEvent)
+    }
+}
+
+/** Each party member's app shortcuts, as skills they can use. */
+@Composable
+private fun PartySkills(state: UiState, onEvent: (UiEvent) -> Unit) {
+    val pixel = state.settings.pixelIcons
+    Txt("PARTY SKILLS", Retro.label(9.sp, Retro.Mist), Modifier.padding(top = 6.dp).semantics { heading() })
+    when (val skills = state.skills) {
+        Skills.Loading -> Txt("Reading your party's skills...", Retro.body(20.sp, Retro.Mist))
+        Skills.NotHome -> {
+            Txt("Android only shares app shortcuts with the home app. Make Pocket Quest your home app to learn them.", Retro.body(20.sp, Retro.Mist))
+            RetroButton("SET AS HOME APP", Modifier.fillMaxWidth().height(48.dp), filled = true, size = 9.sp) { onEvent(UiEvent.SetAsHome) }
+        }
+        is Skills.Known -> {
+            val members = state.party.filter { !skills.byApp[it.key].isNullOrEmpty() }
+            if (members.isEmpty()) {
+                Txt("Your party knows no skills yet. Not every app has shortcuts.", Retro.body(20.sp, Retro.Mist))
+            }
+            members.forEach { app ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppIcon(app, pixel, 20.dp)
+                    Txt(app.displayName, Retro.label(9.sp, Retro.Gold), maxLines = 1)
+                }
+                skills.byApp.getValue(app.key).chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { skill -> SkillButton(skill, app, pixel, onEvent, Modifier.weight(1f)) }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkillButton(skill: AppShortcut, app: AppEntry, pixel: Boolean, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
+    Row(
+        modifier
+            .heightIn(min = 52.dp)
+            .inset()
+            .border(2.dp, Retro.Steel, RoundedCornerShape(4.dp))
+            .retroClick("Use ${skill.label} in ${app.label}") { onEvent(UiEvent.UseSkill(skill)) }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SkillIcon(skill, pixel, 28.dp)
+        Txt(skill.label, Retro.body(20.sp), maxLines = 2)
     }
 }
 

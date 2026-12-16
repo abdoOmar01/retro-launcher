@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprite
 import com.pocketquest.launcher.pixel.Sprites
@@ -61,6 +62,9 @@ import kotlinx.coroutines.delay
 /** Loads app icons. The real one reads the phone's apps; tests supply their own. */
 fun interface IconLoader {
     suspend fun load(app: AppEntry, pixel: Boolean): ImageBitmap?
+
+    /** A shortcut's own icon, or null for the scroll placeholder. */
+    suspend fun loadSkill(skill: AppShortcut, pixel: Boolean): ImageBitmap? = null
 }
 
 val LocalIconLoader = compositionLocalOf<IconLoader> { IconLoader { _, _ -> null } }
@@ -167,9 +171,22 @@ fun PixelHand(modifier: Modifier = Modifier) {
 fun AppIcon(app: AppEntry, pixel: Boolean, size: Dp, modifier: Modifier = Modifier) {
     val loader = LocalIconLoader.current
     val bitmap by produceState<ImageBitmap?>(null, app.key, pixel, loader) { value = loader.load(app, pixel) }
+    IconImage(bitmap, Sprites.potion, pixel, size, modifier)
+}
+
+/** A skill's (app shortcut's) icon: pixel art or the original, with a scroll as the placeholder. */
+@Composable
+fun SkillIcon(skill: AppShortcut, pixel: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    val loader = LocalIconLoader.current
+    val bitmap by produceState<ImageBitmap?>(null, skill.key, skill.iconStamp, pixel, loader) { value = loader.loadSkill(skill, pixel) }
+    IconImage(bitmap, Sprites.scroll, pixel, size, modifier)
+}
+
+@Composable
+private fun IconImage(bitmap: ImageBitmap?, placeholder: Sprite, pixel: Boolean, size: Dp, modifier: Modifier) {
     val b = bitmap
     if (b == null) {
-        SpriteImage(Sprites.potion, modifier.size(size))
+        SpriteImage(placeholder, modifier.size(size))
     } else {
         Image(
             bitmap = b,

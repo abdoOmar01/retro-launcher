@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.QuestState
@@ -36,9 +37,14 @@ object Fixtures {
         add(Calendar.DAY_OF_MONTH, 1)
     }.timeInMillis
 
+    /** A shortcut of [app], the way the phone would report it. */
+    fun skill(app: AppEntry, id: String, label: String) =
+        AppShortcut("${app.packageName}/$id#0", app.key, app.packageName, id, 0, label)
+
     val home = UiState(
         loading = false,
-        apps = apps,
+        // The real bag is sorted by name, as the A–Z strip expects.
+        apps = apps.sortedBy { it.label },
         party = apps.take(4),
         partyCursor = 1,
         hud = Hud(
@@ -63,19 +69,25 @@ object Fixtures {
  * and, for pixel mode, runs it through the same [PixelArt.pixelate] the app uses.
  */
 class FakeIcons : IconLoader {
-    override suspend fun load(app: AppEntry, pixel: Boolean): ImageBitmap {
+    override suspend fun load(app: AppEntry, pixel: Boolean): ImageBitmap =
+        draw((Fixtures.colors[app.key] ?: 0xFF888888).toInt(), app.label.take(1), pixel)
+
+    /** Shortcut icons: a white disc with the shortcut's letter in its app's color. */
+    override suspend fun loadSkill(skill: AppShortcut, pixel: Boolean): ImageBitmap =
+        draw(0xFFF8F8F8.toInt(), skill.label.take(1), pixel, ink = (Fixtures.colors[skill.appKey] ?: 0xFF888888).toInt())
+
+    private fun draw(color: Int, letter: String, pixel: Boolean, ink: Int = 0xFFFFFFFF.toInt()): ImageBitmap {
         val size = 108
         val src = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(src)
-        val color = (Fixtures.colors[app.key] ?: 0xFF888888).toInt()
         c.drawCircle(size / 2f, size / 2f, size * 0.46f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = 0xFFFFFFFF.toInt()
+            this.color = ink
             textSize = 64f
             typeface = Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        c.drawText(app.label.take(1), size / 2f, size / 2f + 22f, text)
+        c.drawText(letter, size / 2f, size / 2f + 22f, text)
         if (!pixel) return src.asImageBitmap()
         val argb = IntArray(size * size).also { src.getPixels(it, 0, size, 0, 0, size, size) }
         val g = PixelArt.GRID

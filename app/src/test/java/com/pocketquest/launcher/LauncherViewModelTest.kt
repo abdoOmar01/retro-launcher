@@ -1,11 +1,14 @@
 package com.pocketquest.launcher
 
 import android.app.Application
+import android.content.pm.LauncherApps
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -25,6 +28,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowLauncherApps
 
 /** Drives the real ViewModel (real DataStore, Robolectric's Android services). */
 @RunWith(RobolectricTestRunner::class)
@@ -64,11 +69,36 @@ class LauncherViewModelTest {
         vm.waitFor("loading") { !it.loading }
         vm.onEvent(UiEvent.OpenMenu(Menu.MAGIC))
         assertEquals(Menu.MAGIC, vm.state.value.menu)
-        assertEquals("Which spell will you cast?", vm.state.value.message)
+        assertEquals("Which spell will you cast? Your party has skills too.", vm.state.value.message)
         vm.onEvent(UiEvent.Back)
         assertNull(vm.state.value.menu)
         vm.onEvent(UiEvent.Back) // nothing left to close: stays on the home screen
         assertNull(vm.state.value.menu)
+    }
+
+    @Test fun `MAGIC asks to be the home app before it can show skills`() {
+        Shadow.extract<ShadowLauncherApps>(app.getSystemService(LauncherApps::class.java)).setHasShortcutHostPermission(false)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.MAGIC))
+        vm.waitFor("skills") { it.skills == Skills.NotHome }
+    }
+
+    @Test fun `MAGIC reads the party's skills once it is the home app`() {
+        Shadow.extract<ShadowLauncherApps>(app.getSystemService(LauncherApps::class.java)).setHasShortcutHostPermission(true)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.MAGIC))
+        // Robolectric's phone has no apps, so the party knows no skills.
+        vm.waitFor("skills") { it.skills == Skills.Known(emptyMap()) }
+    }
+
+    @Test fun `a skill whose app is gone fizzles instead of launching`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.UseSkill(AppShortcut("gone/x#0", "gone", "gone", "x", 0, "Teleport")))
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("fizzled"))
+        assertNull(vm.state.value.launching)
     }
 
     @Test fun `light fizzles honestly on a phone without a flashlight`() {

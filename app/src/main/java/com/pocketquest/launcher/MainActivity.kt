@@ -66,6 +66,18 @@ class MainActivity : ComponentActivity() {
             } catch (e: SecurityException) {
                 vm.onLaunchFailed(effect.app)
             }
+            // A shortcut can vanish between reading and tapping it, or its profile can be locked.
+            is Effect.LaunchSkill -> try {
+                vm.apps.launchShortcut(effect.skill, null, null)
+            } catch (e: ActivityNotFoundException) {
+                vm.onSkillFailed(effect.skill)
+            } catch (e: SecurityException) {
+                vm.onSkillFailed(effect.skill)
+            } catch (e: IllegalStateException) {
+                vm.onSkillFailed(effect.skill)
+            } catch (e: IllegalArgumentException) {
+                vm.onSkillFailed(effect.skill)
+            }
             is Effect.ShowInfo -> runCatching { vm.apps.showDetails(effect.app) }.onFailure { vm.onNothingToHandle() }
             is Effect.Uninstall -> start(vm.apps.uninstallIntent(effect.app))
             is Effect.CastSpell -> cast(effect.spell)

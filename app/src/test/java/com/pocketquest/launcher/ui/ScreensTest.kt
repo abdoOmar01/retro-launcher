@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -14,10 +15,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
@@ -99,7 +102,48 @@ class ScreensTest {
         rule.onNodeWithText("Camera").assertExists()
         rule.onNodeWithText("Calendar").assertExists()
         rule.onNodeWithText("Music").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Jump to C").assertDoesNotExist() // no A–Z strip while searching
         snap("04-items-search")
+    }
+
+    @Test fun letterStripJumps() {
+        show(base.copy(menu = Menu.ITEMS))
+        rule.onNodeWithContentDescription("Jump to W").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<UiEvent>(UiEvent.Jump('W')), events)
+        rule.onNodeWithText("Weather").assertIsDisplayed()
+        snap("16-items-jumped-to-w")
+    }
+
+    @Test fun magicPartySkills() {
+        val phone = Fixtures.app("Phone")
+        val messages = Fixtures.app("Messages")
+        val browser = Fixtures.app("Browser")
+        val newMessage = Fixtures.skill(messages, "compose", "New message")
+        show(
+            base.copy(
+                menu = Menu.MAGIC,
+                message = "Which spell will you cast? Your party has skills too.",
+                skills = Skills.Known(
+                    mapOf(
+                        phone.key to listOf(Fixtures.skill(phone, "contact", "New contact"), Fixtures.skill(phone, "vm", "Voicemail")),
+                        messages.key to listOf(newMessage, Fixtures.skill(messages, "search", "Search")),
+                        browser.key to listOf(Fixtures.skill(browser, "tab", "New tab"), Fixtures.skill(browser, "private", "New private tab"), Fixtures.skill(browser, "dl", "Downloads")),
+                    ),
+                ),
+            ),
+        )
+        rule.onNodeWithText("CAMERA").assertDoesNotExist() // Camera has no skills, so no heading
+        rule.onNodeWithText("Downloads").performScrollTo()
+        snap("15-magic-skills")
+        rule.onNodeWithText("New message").performScrollTo().performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.UseSkill(newMessage)), events)
+    }
+
+    @Test fun magicSkillsNeedHomeApp() {
+        show(base.copy(menu = Menu.MAGIC, skills = Skills.NotHome))
+        rule.onNodeWithText("SET AS HOME APP").performScrollTo().performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.SetAsHome), events)
     }
 
     @Test fun magic() {
@@ -209,12 +253,12 @@ class ScreensTest {
 
     @Test fun itemsMenuInput() {
         show(base.copy(menu = Menu.ITEMS, itemCursor = "app.Music"))
-        rule.onNodeWithText("Weather").performClick()
+        rule.onNodeWithText("Notes").performClick()
         // The command window's EQUIP is hidden from the tree while the menu covers it.
         rule.onNodeWithText("EQUIP").performClick()
         rule.onNodeWithText("BACK").performClick()
         assertEquals(
-            listOf(UiEvent.TapItem(Fixtures.app("Weather")), UiEvent.Act(com.pocketquest.launcher.model.ItemAction.EQUIP, Fixtures.app("Music")), UiEvent.Back),
+            listOf(UiEvent.TapItem(Fixtures.app("Notes")), UiEvent.Act(com.pocketquest.launcher.model.ItemAction.EQUIP, Fixtures.app("Music")), UiEvent.Back),
             events,
         )
     }
