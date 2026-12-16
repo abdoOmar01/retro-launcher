@@ -75,6 +75,8 @@ event's title and time.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
 - PARTY SKILLS shows shortcuts for the 4 party members only, not for every app.
+- Text follows the phone's font size up to 1.3x normal. The home screen is one fixed screen of
+  windows, so larger settings are held at 1.3x; at large sizes ITEMS switches to one column.
 - Not yet: widgets, a party bigger than 4, landscape.
 
 ## Build it

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -137,8 +139,10 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         var scrubbing by remember { mutableStateOf<Char?>(null) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Two columns, or one when large text would cut the names short.
+                val columnWidth = 136.dp * LocalDensity.current.fontScale
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(columnWidth),
                     state = grid,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -193,7 +197,9 @@ private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, onEve
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppIcon(app, pixelIcons, 32.dp)
-            Txt(app.label, Retro.body(21.sp), maxLines = 2)
+            // A name of one long word ("Calculator") shrinks a little rather than break mid-word.
+            val oneWord = !app.label.trim().contains(' ')
+            Txt(app.label, Retro.body(21.sp), maxLines = if (oneWord) 1 else 2, shrinkToFit = oneWord)
         }
     }
 }
@@ -473,7 +479,7 @@ private fun StatCard(label: String, value: String, sub: String, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Txt(label, Retro.label(9.sp, Retro.Gold))
-        Txt(value, Retro.label(13.sp), maxLines = 1)
+        Txt(value, Retro.label(13.sp), maxLines = 1, shrinkToFit = true)
         Txt(sub, Retro.body(18.sp, Retro.Mist), maxLines = 2)
     }
 }
@@ -504,7 +510,7 @@ private fun ToggleRow(label: String, hint: String, options: List<Pair<String, Bo
             Txt(hint, Retro.body(18.sp, Retro.Mist))
         }
         options.forEachIndexed { i, (text, on) ->
-            RetroButton(text, Modifier.width(if (text.length > 2) 64.dp else 52.dp), selected = on) { onPick(i) }
+            RetroButton(text, Modifier.widthIn(min = if (text.length > 2) 64.dp else 52.dp), selected = on) { onPick(i) }
         }
     }
 }

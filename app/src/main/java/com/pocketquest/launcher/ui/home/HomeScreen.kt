@@ -1,6 +1,8 @@
 package com.pocketquest.launcher.ui.home
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,10 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.border
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,11 +71,11 @@ import com.pocketquest.launcher.ui.components.retroWindow
 import com.pocketquest.launcher.ui.menus.ActionWindow
 import com.pocketquest.launcher.ui.menus.MenuWindow
 import com.pocketquest.launcher.ui.theme.Retro
-import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** Sizes that shrink on short screens so everything still fits. */
 private class Metrics(val compact: Boolean) {
@@ -80,8 +83,24 @@ private class Metrics(val compact: Boolean) {
     val commandRow: Dp = if (compact) 34.dp else 40.dp
 }
 
+/**
+ * The phone's font size is followed up to this much larger than normal. The home screen is
+ * one fixed screen of windows, like a game's, so beyond this its labels and dialogue would
+ * no longer fit.
+ */
+const val MAX_FONT_SCALE = 1.3f
+
 @Composable
 fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)) }
+    CompositionLocalProvider(LocalDensity provides capped) {
+        HomeContent(state, onEvent, modifier)
+    }
+}
+
+@Composable
+private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
     val palette = state.settings.palette
     BoxWithConstraints(modifier.fillMaxSize()) {
         val m = Metrics(compact = maxHeight < 780.dp)
@@ -210,7 +229,7 @@ private fun PartyRow(app: AppEntry?, selected: Boolean, pixelIcons: Boolean, mod
                     Txt("EMPTY", Retro.label(11.sp, Retro.Mist))
                     Txt("Equip from ITEMS", Retro.body(18.sp, Retro.Mist), maxLines = 2)
                 } else {
-                    Txt(app.displayName, Retro.label(11.sp), maxLines = 1)
+                    Txt(app.displayName, Retro.label(11.sp), maxLines = 1, shrinkToFit = true)
                     Txt("LV ${app.level}", Retro.body(20.sp, Retro.Mist))
                     PixelBar(app.expPercent / 100f, Retro.Green, Modifier.width(84.dp), height = 7.dp)
                 }
@@ -238,7 +257,7 @@ private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp,
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (selected) PixelHand()
-                Txt(menu.name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp))
+                Txt(menu.name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp), maxLines = 1, shrinkToFit = true)
             }
         }
     }
@@ -289,7 +308,7 @@ private fun TimeWindow(palette: WindowPalette, modifier: Modifier) {
     ) {
         Txt("TIME", Retro.label(9.sp, Retro.Gold))
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Txt(clock, Retro.label(16.sp), maxLines = 1)
+            Txt(clock, Retro.label(16.sp), maxLines = 1, shrinkToFit = true)
             if (!is24) Txt(SimpleDateFormat("a", Locale.getDefault()).format(now), Retro.body(18.sp, Retro.Mist), maxLines = 1)
         }
         Txt(date, Retro.body(19.sp, Retro.Mist), maxLines = 1)
@@ -350,7 +369,7 @@ private fun StatRow(label: String, sub: String, fraction: Float, color: androidx
             Txt(sub, Retro.body(18.sp, Retro.Mist))
         }
         PixelBar(fraction, color, Modifier.weight(1f))
-        Txt(value, Retro.label(11.sp), Modifier.width(66.dp), maxLines = 1, align = TextAlign.End)
+        Txt(value, Retro.label(11.sp), Modifier.widthIn(min = 66.dp), maxLines = 1, align = TextAlign.End)
     }
 }
 

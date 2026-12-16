@@ -188,6 +188,24 @@ class ScreensTest {
         snap("12-short-screen")
     }
 
+    // ---- Large system text: followed up to 1.3x, and the screen still fits ----
+
+    @Test fun largestTextOnShortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        show(base)
+        rule.onNodeWithText("GUIDE").assertIsDisplayed() // the dialogue box isn't pushed off screen
+        rule.onNodeWithText("4,210").assertIsDisplayed()
+        snap("17-large-text-short-screen")
+    }
+
+    @Test fun largeTextItemsShowWholeNames() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(base.copy(menu = Menu.ITEMS))
+        rule.onNodeWithText("Calculator").assertIsDisplayed()
+        snap("18-large-text-items")
+    }
+
     @Test fun guidePageOnShortScreen() {
         RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
         show(
