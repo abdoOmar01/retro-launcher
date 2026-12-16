@@ -57,7 +57,9 @@ Play Store.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
 - **EQUIP**: window color (Azure, Ember, Moss, Dusk), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
-- **CONFIG**: sound, haptics, one or two taps to open, turn with the phone, set as home app.
+- **CONFIG**: sound, haptics, one or two taps to open, motion, turn with the phone, set as home app.
+- **Less motion**: CONFIG > MOTION > LESS (or Android's "Remove animations", which AUTO follows)
+  shows text at once and stops the blinking, bobbing, twinkling and the launch wipe.
 - **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
   HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
 - **HUD**: HP = battery, XP = steps today, GOLD = unread notifications, NEXT QUEST = your

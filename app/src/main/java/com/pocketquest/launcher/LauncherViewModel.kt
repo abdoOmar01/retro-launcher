@@ -24,6 +24,7 @@ import com.pocketquest.launcher.hud.notificationAccessEnabled
 import com.pocketquest.launcher.hud.readNextQuest
 import com.pocketquest.launcher.hud.stepPermission
 import com.pocketquest.launcher.hud.stepTotalFlow
+import com.pocketquest.launcher.hud.systemReducedMotion
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
@@ -31,6 +32,7 @@ import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
@@ -39,6 +41,10 @@ import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.pixel.IconRepository
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -54,10 +60,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application
@@ -68,7 +70,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val torch = Torch(application)
     private val vibrator: Vibrator? = application.getSystemService(Vibrator::class.java)
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(systemReducedMotion = systemReducedMotion(application)))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val _effects = Channel<Effect>(Channel.BUFFERED)
@@ -131,7 +133,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ---- Lifecycle hooks from the Activity -------------------------------------------------
 
     fun onResume() {
-        _state.update { it.copy(launching = null) }
+        _state.update { it.copy(launching = null, systemReducedMotion = systemReducedMotion(context)) }
         startSteps()
         // Back from Android's home-app picker or an app update: the skills may have changed.
         if (_state.value.menu == Menu.MAGIC) refreshSkills()
@@ -202,6 +204,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.SetPixelIcons -> changeSettings(
                 if (event.on) "Icons are now pixel art." else "Icons now look like the originals.",
             ) { it.copy(pixelIcons = event.on) }
+            is UiEvent.SetMotion -> changeSettings(
+                when (event.motion) {
+                    Motion.AUTO -> "Motion now follows Android's setting."
+                    Motion.FULL -> "Full motion: text types itself out, cursors bob."
+                    Motion.LESS -> "Less motion: text appears at once, nothing blinks."
+                },
+            ) { it.copy(motion = event.motion) }
             is UiEvent.SetRotate -> changeSettings(
                 if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
             ) { it.copy(rotate = event.on) }
@@ -424,7 +433,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             store.recordLaunch(app.key, LogEntry(timeNow(), app.key, logText))
         }
         viewModelScope.launch {
-            delay(WIPE_MILLIS)
+            // With less motion there is no wipe to wait for.
+            if (!_state.value.reduceMotion) delay(WIPE_MILLIS)
             send(if (skill == null) Effect.Launch(app) else Effect.LaunchSkill(skill, app))
             delay(1_500)
             _state.update { if (it.launching?.key == app.key) it.copy(launching = null) else it }

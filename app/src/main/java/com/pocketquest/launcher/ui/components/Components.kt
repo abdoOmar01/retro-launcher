@@ -70,8 +70,15 @@ fun interface IconLoader {
 
 val LocalIconLoader = compositionLocalOf<IconLoader> { IconLoader { _, _ -> null } }
 
-/** When true, text appears at once and nothing animates. Used for screenshots. */
+/** When true, text appears at once and nothing animates, the clock included. Used for screenshots. */
 val LocalStillFrame = compositionLocalOf { false }
+
+/** The player asked for less motion (CONFIG > MOTION, or Android's "Remove animations"). */
+val LocalReduceMotion = compositionLocalOf { false }
+
+/** True when nothing should type, blink, bob or wipe. */
+@Composable
+fun calm(): Boolean = LocalStillFrame.current || LocalReduceMotion.current
 
 /**
  * The beveled RPG window: ink ring, white border, ink ring, then a vertical gradient,
@@ -160,7 +167,7 @@ fun SpriteImage(sprite: Sprite, modifier: Modifier) {
 /** A repeating on/off clock for blinking and bobbing; frozen in still frames. */
 @Composable
 fun blinkPhase(periodMillis: Int = 1000): Boolean {
-    if (LocalStillFrame.current) return false
+    if (calm()) return false
     val t by rememberInfiniteTransition(label = "blink").animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing)),
@@ -229,9 +236,9 @@ fun PixelBar(fraction: Float, color: Color, modifier: Modifier = Modifier, heigh
 /** Text that types itself out, one letter at a time, like an RPG dialogue box. */
 @Composable
 fun TypewriterText(text: String, style: TextStyle, modifier: Modifier = Modifier, onDone: (Boolean) -> Unit = {}) {
-    val still = LocalStillFrame.current
-    var shown by remember(text) { mutableIntStateOf(if (still) text.length else 0) }
-    LaunchedEffect(text) {
+    val still = calm()
+    var shown by remember(text, still) { mutableIntStateOf(if (still) text.length else 0) }
+    LaunchedEffect(text, still) {
         while (shown < text.length) {
             delay(24)
             shown++

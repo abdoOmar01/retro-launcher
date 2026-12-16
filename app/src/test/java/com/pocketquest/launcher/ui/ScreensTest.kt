@@ -7,10 +7,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.StepsState
@@ -186,6 +189,33 @@ class ScreensTest {
         RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
         show(base)
         snap("12-short-screen")
+    }
+
+    // ---- Motion: with less motion, the dialogue does not type itself out ----
+
+    /** Like [show], but with the real clock: the frame is not frozen for a screenshot. */
+    private fun showLive(state: UiState) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons()) { HomeScreen(state, { events += it }) }
+        }
+        rule.mainClock.advanceTimeByFrame()
+    }
+
+    @Test fun dialogueTypesOutWithFullMotion() {
+        showLive(base.copy(settings = base.settings.copy(motion = Motion.FULL)))
+        // Only the invisible layout copy holds the whole line; the visible one is still typing.
+        rule.onAllNodesWithText(base.message).assertCountEquals(1)
+    }
+
+    @Test fun dialogueAppearsAtOnceWithLessMotion() {
+        showLive(base.copy(settings = base.settings.copy(motion = Motion.LESS)))
+        rule.onAllNodesWithText(base.message).assertCountEquals(2)
+    }
+
+    @Test fun androidRemoveAnimationsCountsWhenMotionIsAuto() {
+        showLive(base.copy(systemReducedMotion = true))
+        rule.onAllNodesWithText(base.message).assertCountEquals(2)
     }
 
     // ---- Landscape: three columns; menus replace the right two ----

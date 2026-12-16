@@ -59,6 +59,14 @@ enum class Spell(val title: String, val description: String) {
 
 enum class ItemAction(val title: String) { USE("USE"), EQUIP("EQUIP"), REMOVE("REMOVE"), INFO("INFO"), DROP("DROP") }
 
+/** How much moves on screen: typing text, blinking, bobbing and the launch wipe. */
+enum class Motion(val label: String) {
+    /** Follow Android's "Remove animations" accessibility setting. */
+    AUTO("AUTO"),
+    FULL("FULL"),
+    LESS("LESS"),
+}
+
 data class Settings(
     val palette: WindowPalette = WindowPalette.AZURE,
     val crt: Boolean = true,
@@ -69,6 +77,7 @@ data class Settings(
     val stepGoal: Int = 8000,
     /** Turn the home screen with the phone (when Android's auto-rotate is on), or keep it upright. */
     val rotate: Boolean = true,
+    val motion: Motion = Motion.AUTO,
 )
 
 sealed interface StepsState {
@@ -114,7 +123,17 @@ data class UiState(
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     val skills: Skills = Skills.Loading,
+    /** Android's "Remove animations" is on. */
+    val systemReducedMotion: Boolean = false,
 ) {
+    /** True when text should appear at once and nothing should blink, bob or wipe. */
+    val reduceMotion: Boolean
+        get() = when (settings.motion) {
+            Motion.AUTO -> systemReducedMotion
+            Motion.FULL -> false
+            Motion.LESS -> true
+        }
+
     val filteredApps: List<AppEntry>
         get() {
             val q = query.trim()
@@ -138,6 +157,7 @@ sealed interface UiEvent {
     data class SetSingleTap(val on: Boolean) : UiEvent
     data class SetPixelIcons(val on: Boolean) : UiEvent
     data class SetRotate(val on: Boolean) : UiEvent
+    data class SetMotion(val motion: Motion) : UiEvent
     data object TapQuest : UiEvent
     data object TapGold : UiEvent
     data object TapSteps : UiEvent

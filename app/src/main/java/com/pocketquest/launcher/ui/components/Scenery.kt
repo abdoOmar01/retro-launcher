@@ -43,7 +43,7 @@ private val stars: List<Star> = Random(7).let { r ->
 /** Night sky with twinkling stars and two ridges of pixel mountains. */
 @Composable
 fun SkyBackground(modifier: Modifier = Modifier) {
-    val twinkle = if (LocalStillFrame.current) -1 else if (blinkPhase(1800)) 1 else 2
+    val twinkle = if (calm()) -1 else if (blinkPhase(1800)) 1 else 2
     Canvas(modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(0f to Retro.SkyTop, 0.5f to Retro.SkyMid, 1f to Retro.SkyBottom))
         val dot = 2.dp.toPx()
@@ -91,7 +91,7 @@ fun CrtOverlay(modifier: Modifier = Modifier) {
 /** The screen wipe and "NOW LOADING" card shown while an app opens. */
 @Composable
 fun LaunchOverlay(app: AppEntry, pixelIcons: Boolean, modifier: Modifier = Modifier) {
-    val still = LocalStillFrame.current
+    val still = calm()
     val reveal = remember(app.key) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(app.key) { reveal.animateTo(1f, tween(320, easing = LinearEasing)) }
     val blink = blinkPhase(700)

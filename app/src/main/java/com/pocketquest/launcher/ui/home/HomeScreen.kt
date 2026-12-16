@@ -59,6 +59,7 @@ import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
 import com.pocketquest.launcher.ui.components.CrtOverlay
 import com.pocketquest.launcher.ui.components.LaunchOverlay
+import com.pocketquest.launcher.ui.components.LocalReduceMotion
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.components.PixelBar
 import com.pocketquest.launcher.ui.components.PixelHand
@@ -96,7 +97,7 @@ const val MAX_FONT_SCALE = 1.3f
 fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)) }
-    CompositionLocalProvider(LocalDensity provides capped) {
+    CompositionLocalProvider(LocalDensity provides capped, LocalReduceMotion provides state.reduceMotion) {
         HomeContent(state, onEvent, modifier)
     }
 }

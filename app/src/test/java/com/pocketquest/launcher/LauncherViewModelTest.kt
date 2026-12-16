@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
@@ -168,11 +169,15 @@ class LauncherViewModelTest {
         vm.onEvent(UiEvent.SetPalette(WindowPalette.DUSK))
         vm.onEvent(UiEvent.SetCrt(false))
         vm.onEvent(UiEvent.SetSingleTap(true))
+        vm.onEvent(UiEvent.SetMotion(Motion.LESS))
+        vm.onEvent(UiEvent.SetRotate(false))
         assertEquals(WindowPalette.DUSK, vm.state.value.settings.palette)
+        assertTrue(vm.state.value.reduceMotion)
 
         val again = newVm()
         val s = again.waitFor("saved settings") {
-            it.settings.palette == WindowPalette.DUSK && !it.settings.crt && it.settings.singleTapLaunch
+            it.settings.palette == WindowPalette.DUSK && !it.settings.crt && it.settings.singleTapLaunch &&
+                it.settings.motion == Motion.LESS && !it.settings.rotate
         }
         assertTrue(s.settings.sound) // untouched settings keep their defaults
     }

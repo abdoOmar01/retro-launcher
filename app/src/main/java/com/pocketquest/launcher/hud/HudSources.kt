@@ -161,3 +161,7 @@ class Torch(context: Context) {
         cm?.unregisterTorchCallback(callback)
     }
 }
+
+/** Android's "Remove animations" accessibility switch sets the animator duration scale to 0. */
+fun systemReducedMotion(context: Context): Boolean =
+    android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

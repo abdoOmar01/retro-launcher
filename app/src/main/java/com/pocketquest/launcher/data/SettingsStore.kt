@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pocketquest.launcher.model.LogEntry
+import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.WindowPalette
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,7 @@ class SettingsStore(private val context: Context) {
         val pixelIcons = booleanPreferencesKey("pixel_icons")
         val stepGoal = intPreferencesKey("step_goal")
         val rotate = booleanPreferencesKey("rotate")
+        val motion = stringPreferencesKey("motion")
         val party = stringPreferencesKey("party")
         val launches = stringPreferencesKey("launches")
         val log = stringPreferencesKey("log")
@@ -54,6 +56,7 @@ class SettingsStore(private val context: Context) {
             pixelIcons = this[Keys.pixelIcons] ?: true,
             stepGoal = this[Keys.stepGoal] ?: 8000,
             rotate = this[Keys.rotate] ?: true,
+            motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
         ),
         party = this[Keys.party]?.split('\n')?.filter { it.isNotBlank() },
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -71,6 +74,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.pixelIcons] = next.pixelIcons
             p[Keys.stepGoal] = next.stepGoal
             p[Keys.rotate] = next.rotate
+            p[Keys.motion] = next.motion.name
         }
     }
 
