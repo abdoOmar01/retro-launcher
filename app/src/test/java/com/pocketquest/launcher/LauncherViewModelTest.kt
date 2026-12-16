@@ -1,0 +1,122 @@
+package com.pocketquest.launcher
+
+import android.app.Application
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Spell
+import com.pocketquest.launcher.model.StepsState
+import com.pocketquest.launcher.model.UiEvent
+import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.WindowPalette
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Drives the real ViewModel (real DataStore, Robolectric's Android services). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LauncherViewModelTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val vms = mutableListOf<LauncherViewModel>()
+    private val scope = CoroutineScope(Dispatchers.Main)
+
+    private fun newVm() = LauncherViewModel(app).also { vms += it }
+
+    /** Runs the main looper until [check] holds, letting DataStore's background work land. */
+    private fun LauncherViewModel.waitFor(what: String, check: (UiState) -> Boolean): UiState {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (check(state.value)) return state.value
+            Thread.sleep(10)
+        }
+        throw AssertionError("Timed out waiting for $what; state was ${state.value}")
+    }
+
+    @After fun tearDown() {
+        scope.cancel()
+    }
+
+    @Test fun `starts loaded, greets the player and asks before using sensors`() {
+        val vm = newVm()
+        val s = vm.waitFor("loading") { !it.loading }
+        assertTrue(s.message, s.message.contains("hero"))
+        assertEquals(QuestState.NeedsPermission, s.hud.quest)
+        assertTrue(s.hud.steps is StepsState.NeedsPermission || s.hud.steps is StepsState.NoSensor)
+        assertNull(s.hud.gold)
+    }
+
+    @Test fun `commands open menus and back closes them`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.MAGIC))
+        assertEquals(Menu.MAGIC, vm.state.value.menu)
+        assertEquals("Which spell will you cast?", vm.state.value.message)
+        vm.onEvent(UiEvent.Back)
+        assertNull(vm.state.value.menu)
+        vm.onEvent(UiEvent.Back) // nothing left to close: stays on the home screen
+        assertNull(vm.state.value.menu)
+    }
+
+    @Test fun `light fizzles honestly on a phone without a flashlight`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.Cast(Spell.LIGHT))
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("no flashlight"))
+        assertFalse(vm.state.value.torchOn)
+    }
+
+    @Test fun `other spells and permission taps become Activity effects`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.Cast(Spell.SNAP))
+        vm.onEvent(UiEvent.TapQuest)
+        vm.onEvent(UiEvent.TapGold)
+        vm.onEvent(UiEvent.SetAsHome)
+        vm.waitFor("effects") { effects.size == 4 }
+        assertEquals(Effect.CastSpell(Spell.SNAP), effects[0])
+        assertEquals(Effect.RequestPermission(android.Manifest.permission.READ_CALENDAR), effects[1])
+        assertEquals(Effect.OpenNotificationAccess, effects[2])
+        assertEquals(Effect.OpenHomeSettings, effects[3])
+    }
+
+    @Test fun `settings are saved and come back after a restart`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.SetPalette(WindowPalette.DUSK))
+        vm.onEvent(UiEvent.SetCrt(false))
+        vm.onEvent(UiEvent.SetSingleTap(true))
+        assertEquals(WindowPalette.DUSK, vm.state.value.settings.palette)
+
+        val again = newVm()
+        val s = again.waitFor("saved settings") {
+            it.settings.palette == WindowPalette.DUSK && !it.settings.crt && it.settings.singleTapLaunch
+        }
+        assertTrue(s.settings.sound) // untouched settings keep their defaults
+    }
+
+    @Test fun `tapping an empty party slot explains how to fill it`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        // Robolectric has no installed apps, so every slot is empty.
+        vm.onEvent(UiEvent.TapParty(2))
+        assertEquals(2, vm.state.value.partyCursor)
+        assertTrue(vm.state.value.message.contains("EQUIP"))
+        assertNull(vm.state.value.launching)
+    }
+}

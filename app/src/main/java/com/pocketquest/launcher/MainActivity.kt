@@ -1,0 +1,108 @@
+package com.pocketquest.launcher
+
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
+import android.content.ContentUris
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.provider.AlarmClock
+import android.provider.CalendarContract
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.Spell
+import com.pocketquest.launcher.ui.PocketQuestApp
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val vm: LauncherViewModel by viewModels()
+    private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.onPermissionResult()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        setContent { PocketQuestApp(vm) }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.effects.collect(::handle)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onResume()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) vm.onHome()
+    }
+
+    private fun handle(effect: Effect) {
+        when (effect) {
+            is Effect.Launch -> try {
+                vm.apps.launch(effect.app, null, null)
+            } catch (e: ActivityNotFoundException) {
+                vm.onLaunchFailed(effect.app)
+            } catch (e: SecurityException) {
+                vm.onLaunchFailed(effect.app)
+            }
+            is Effect.ShowInfo -> runCatching { vm.apps.showDetails(effect.app) }.onFailure { vm.onNothingToHandle() }
+            is Effect.Uninstall -> start(vm.apps.uninstallIntent(effect.app))
+            is Effect.CastSpell -> cast(effect.spell)
+            is Effect.RequestPermission -> askPermission.launch(effect.permission)
+            Effect.OpenNotificationAccess -> start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            Effect.OpenHomeSettings -> start(Intent(Settings.ACTION_HOME_SETTINGS))
+            is Effect.OpenQuest -> start(
+                if (effect.eventId != null) {
+                    Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, effect.eventId))
+                } else {
+                    Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+                        .appendPath(System.currentTimeMillis().toString()).build())
+                },
+            )
+        }
+    }
+
+    private fun cast(spell: Spell) {
+        val intent = when (spell) {
+            Spell.ALARM -> Intent(AlarmClock.ACTION_SET_ALARM)
+            Spell.SNAP -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            Spell.SCRY -> Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "")
+            Spell.SUMMON -> Intent(Intent.ACTION_DIAL)
+            Spell.LIGHT -> return
+        }
+        if (!start(intent) && spell == Spell.SCRY) {
+            start(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER))
+        }
+    }
+
+    /** Starts [intent]; says so in the dialogue box when no app can handle it. */
+    private fun start(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        vm.onNothingToHandle()
+        false
+    } catch (e: SecurityException) {
+        vm.onNothingToHandle()
+        false
+    }
+
+}

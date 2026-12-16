@@ -5,42 +5,90 @@ Your favorite apps are your **party**, the app drawer is your **ITEMS** bag,
 quick actions are **MAGIC**, and the phone's battery, steps and notifications
 show up as **HP**, **XP** and **GOLD**.
 
+<p>
+<img src="docs/screenshots/01-home.png" width="200" alt="Home screen">
+<img src="docs/screenshots/03-items.png" width="200" alt="ITEMS menu">
+<img src="docs/screenshots/06-equip-ember.png" width="200" alt="EQUIP menu, Ember windows">
+<img src="docs/screenshots/10-launching.png" width="200" alt="Launch screen">
+</p>
+
 ## Status
 
 | Phase | What | State |
 |---|---|---|
-| 1 | Interactive HTML mockup | Done, under review |
-| 2 | Kotlin + Jetpack Compose launcher | Not started |
+| 1 | Interactive HTML mockup | Done |
+| 2 | Android app (Kotlin + Jetpack Compose) | First version done; not yet tried on a real phone |
 
-## Try the mockup
+## Install it on your phone
 
-Open [`mockup/index.html`](mockup/index.html) in a browser (it is one
-self-contained file). It is sized for a phone (390×844), so it also works
-straight from a phone's browser.
+1. Get the APK: open the repository's **Actions** tab, pick the latest green
+   **Android** run, and download **pocket-quest-debug-apk**. Or build it yourself
+   (below).
+2. Open the APK on the phone and allow installing from that source.
+3. Press Home. Android asks which home app to use: pick **Pocket Quest**.
+   (Or open Pocket Quest, go to **CONFIG**, tap **SET AS HOME APP**.)
 
-- Tap a party member to move the cursor; tap it again to "launch" it.
-- **ITEMS**: searchable app list. Select an app, then USE / EQUIP (add to party) / INFO / DROP.
-- **MAGIC**: quick actions (flashlight, alarm, camera, note, favorite contact).
-- **EQUIP**: window color (Azure, Ember, Moss, Dusk) and the CRT scanline filter.
-- **STATUS**: HUD details and an adventure log of recent apps.
-- **CONFIG**: sound, haptics, 1-tap or 2-tap launch, "set as home app".
-- Chiptune blips play after your first tap (Web Audio square waves, no audio files).
+To go back to your old launcher, pick it again under Android Settings > Apps > Default apps > Home app.
 
-## Layout
+## What it does
+
+- **Party**: 4 favorite apps with pixel-art portraits and a level that grows the more you
+  open them. Tap once to point at one, tap again to open it (CONFIG can switch to one tap).
+  Hold for USE / REMOVE / INFO / DROP.
+- **ITEMS**: every app, with search. Pick one, then USE, EQUIP (join the party), INFO
+  (Android's app info) or DROP (Android's uninstall prompt). Swipe up on the home screen to open it.
+- **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer).
+- **EQUIP**: window color (Azure, Ember, Moss, Dusk), CRT scanline filter, pixel or original icons.
+- **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
+- **CONFIG**: sound, haptics, one or two taps to open, set as home app.
+- **HUD**: HP = battery, XP = steps today, GOLD = unread notifications, NEXT QUEST = your
+  next calendar event. Each one is off until you tap it and allow access; the launcher works
+  without any of them.
+- **Sound**: square-wave chiptune blips generated in code (no audio files).
+
+### Privacy
+
+Nothing leaves the phone; the app has no internet permission. GOLD uses notification access
+only to count unread notifications, never to read them. The calendar is read only for the next
+event's title and time.
+
+### Known limits
+
+- Tested on the JVM (rendered screens, input and ViewModel tests), not yet on a real phone.
+- XP counts steps from the first time the launcher reads the step counter each day.
+- App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
+- Not yet: app shortcuts in MAGIC, A–Z jump in ITEMS, widgets, a party bigger than 4, landscape.
+
+## Build it
+
+Needs JDK 17 or newer and the Android SDK (platform 36).
 
 ```
-mockup/
-  index.html               generated standalone mockup (do not edit)
-  design/Main.dc.html      design source, the same file as the design canvas
-  design/canvas.json       canvas layout
-  tools/dc-runtime.js      small runtime that renders the design outside the canvas
-  tools/build_standalone.py  rebuilds index.html from the design source
-docs/
-  DESIGN.md                design spec shared by the mockup and the Android app
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # unit, screen and ViewModel tests
+./gradlew lintDebug
 ```
 
-After editing `mockup/design/Main.dc.html`, rebuild with:
+The screen tests render every screen with Robolectric and save them to
+`app/build/screenshots/`.
+
+Versions are pinned to the Android Gradle plugin 8.13 line (Compose BOM 2025.12.01).
+Newer Compose releases need plugin 9.1 and compileSdk 37.
+
+## Project layout
 
 ```
-python3 mockup/tools/build_standalone.py
+app/src/main/java/com/pocketquest/launcher/
+  MainActivity.kt          home activity; runs launches, intents and permission prompts
+  LauncherViewModel.kt     all launcher behavior: taps, menus, party, messages, HUD
+  model/                   UI state, events, leveling
+  data/                    installed apps (LauncherApps), saved settings (DataStore)
+  hud/                     battery, steps, GOLD notification counter, calendar, flashlight
+  pixel/                   icon pixelation pipeline, hand-drawn sprites, icon cache
+  audio/                   chiptune generator and player
+  ui/                      Compose: theme, windows, home screen, menus
+app/src/test/              unit tests, Robolectric screen and ViewModel tests
+mockup/                    Phase 1 HTML mockup (open mockup/index.html)
+docs/DESIGN.md             design spec
+licenses/                  font licenses (SIL OFL)
 ```

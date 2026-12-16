@@ -1,0 +1,255 @@
+package com.pocketquest.launcher.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.WindowPalette
+import com.pocketquest.launcher.pixel.Sprite
+import com.pocketquest.launcher.pixel.Sprites
+import com.pocketquest.launcher.ui.theme.Retro
+import kotlinx.coroutines.delay
+
+/** Loads app icons. The real one reads the phone's apps; tests supply their own. */
+fun interface IconLoader {
+    suspend fun load(app: AppEntry, pixel: Boolean): ImageBitmap?
+}
+
+val LocalIconLoader = compositionLocalOf<IconLoader> { IconLoader { _, _ -> null } }
+
+/** When true, text appears at once and nothing animates. Used for screenshots. */
+val LocalStillFrame = compositionLocalOf { false }
+
+/**
+ * The beveled RPG window: ink ring, white border, ink ring, then a vertical gradient,
+ * with a hard drop shadow. Pads its content by the border width.
+ */
+fun Modifier.retroWindow(palette: WindowPalette, radius: Dp = 6.dp): Modifier = this
+    .drawBehind {
+        val b = 2.dp.toPx()
+        val r = radius.toPx()
+        drawRoundRect(
+            Color.Black.copy(alpha = 0.35f),
+            topLeft = Offset(4.dp.toPx(), 6.dp.toPx()),
+            size = size,
+            cornerRadius = CornerRadius(r + b),
+        )
+        drawRoundRect(Retro.Ink, cornerRadius = CornerRadius(r + b))
+        drawRoundRect(Retro.White, topLeft = Offset(b, b), size = Size(size.width - 2 * b, size.height - 2 * b), cornerRadius = CornerRadius(r))
+        drawRoundRect(Retro.Ink, topLeft = Offset(2 * b, 2 * b), size = Size(size.width - 4 * b, size.height - 4 * b), cornerRadius = CornerRadius(r - b / 2))
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Retro.top(palette), Retro.bottom(palette)), startY = 3 * b, endY = size.height - 3 * b),
+            topLeft = Offset(3 * b, 3 * b),
+            size = Size(size.width - 6 * b, size.height - 6 * b),
+            cornerRadius = CornerRadius((r - b).coerceAtLeast(0f)),
+        )
+    }
+    .padding(6.dp)
+
+/** Swallows taps that land on a window's background so they never reach the screen below. */
+fun Modifier.blockTouches(): Modifier = pointerInput(Unit) { detectTapGestures { } }
+
+/** A dark inset panel inside a window. */
+fun Modifier.inset(): Modifier = background(Retro.Ink, RoundedCornerShape(4.dp))
+
+/** Tap and long-press with no ripple; the cursor and sounds give the feedback instead. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.retroClick(
+    label: String? = null,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+): Modifier = combinedClickable(
+    interactionSource = remember { MutableInteractionSource() },
+    indication = null,
+    enabled = enabled,
+    role = Role.Button,
+    onClickLabel = label,
+    onLongClick = onLongClick,
+    onClick = onClick,
+)
+
+@Composable
+fun Txt(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null) {
+    BasicText(
+        text = text,
+        modifier = modifier,
+        style = if (align != null) style.copy(textAlign = align) else style,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** Draws a [Sprite] with square, unfiltered pixels. */
+@Composable
+fun SpriteImage(sprite: Sprite, modifier: Modifier) {
+    Canvas(modifier) {
+        val px = minOf(size.width / sprite.width, size.height / sprite.height)
+        val ox = (size.width - px * sprite.width) / 2
+        val oy = (size.height - px * sprite.height) / 2
+        for (y in 0 until sprite.height) for (x in 0 until sprite.width) {
+            val c = sprite.pixels[y * sprite.width + x]
+            if (c != 0) drawRect(Color(c), Offset(ox + x * px, oy + y * px), Size(px + 0.5f, px + 0.5f))
+        }
+    }
+}
+
+/** A repeating on/off clock for blinking and bobbing; frozen in still frames. */
+@Composable
+fun blinkPhase(periodMillis: Int = 1000): Boolean {
+    if (LocalStillFrame.current) return false
+    val t by rememberInfiniteTransition(label = "blink").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing)),
+        label = "phase",
+    )
+    return t >= 0.5f
+}
+
+/** The white-glove pointing cursor. */
+@Composable
+fun PixelHand(modifier: Modifier = Modifier) {
+    val bob = blinkPhase(500)
+    SpriteImage(Sprites.hand, modifier.offset(x = if (bob) 3.dp else 0.dp).size(26.dp, 16.dp))
+}
+
+/** An app's icon: pixel art or the original, with a potion as the placeholder. */
+@Composable
+fun AppIcon(app: AppEntry, pixel: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    val loader = LocalIconLoader.current
+    val bitmap by produceState<ImageBitmap?>(null, app.key, pixel, loader) { value = loader.load(app, pixel) }
+    val b = bitmap
+    if (b == null) {
+        SpriteImage(Sprites.potion, modifier.size(size))
+    } else {
+        Image(
+            bitmap = b,
+            contentDescription = null,
+            modifier = modifier.size(size),
+            filterQuality = if (pixel) FilterQuality.None else FilterQuality.Medium,
+        )
+    }
+}
+
+/** HP and XP style meter. */
+@Composable
+fun PixelBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 12.dp) {
+    Box(
+        modifier
+            .height(height)
+            .background(Retro.Ink)
+            .border(if (height > 8.dp) 2.dp else 1.dp, Retro.Steel),
+    ) {
+        Box(
+            Modifier
+                .padding(if (height > 8.dp) 2.dp else 1.dp)
+                .fillMaxHeight()
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .background(color),
+        )
+    }
+}
+
+/** Text that types itself out, one letter at a time, like an RPG dialogue box. */
+@Composable
+fun TypewriterText(text: String, style: TextStyle, modifier: Modifier = Modifier, onDone: (Boolean) -> Unit = {}) {
+    val still = LocalStillFrame.current
+    var shown by remember(text) { mutableIntStateOf(if (still) text.length else 0) }
+    LaunchedEffect(text) {
+        while (shown < text.length) {
+            delay(24)
+            shown++
+        }
+    }
+    LaunchedEffect(shown >= text.length) { onDone(shown >= text.length) }
+    Box(modifier) {
+        // Lay out the full text invisibly first so lines don't jump as letters appear.
+        Txt(text, style, Modifier.alpha(0f))
+        Txt(text.take(shown), style)
+    }
+}
+
+/** A chunky menu button. Selected buttons get a gold frame and gold text. */
+@Composable
+fun RetroButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    size: androidx.compose.ui.unit.TextUnit = 9.sp,
+    filled: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val frame = when {
+        filled -> Retro.Gold
+        selected -> Retro.Gold
+        else -> Retro.Slate
+    }
+    Box(
+        modifier
+            .heightIn(min = 44.dp)
+            .widthIn(min = 48.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .background(if (filled) Retro.Gold else Retro.Ink, RoundedCornerShape(4.dp))
+            .border(2.dp, frame, RoundedCornerShape(4.dp))
+            .retroClick(text, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Txt(
+            text,
+            Retro.label(size, if (filled) Retro.Ink else if (selected) Retro.Gold else Retro.Mist),
+            maxLines = 1,
+            align = TextAlign.Center,
+        )
+    }
+}

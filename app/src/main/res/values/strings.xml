@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pocket Quest</string>
+    <string name="gold_listener_label">Pocket Quest GOLD counter</string>
+</resources>

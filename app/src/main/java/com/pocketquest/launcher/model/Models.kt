@@ -1,0 +1,126 @@
+package com.pocketquest.launcher.model
+
+/** One launchable activity. [key] is stable across launches: "package/class#userSerial". */
+data class AppEntry(
+    val key: String,
+    val label: String,
+    val packageName: String,
+    val className: String,
+    val userSerial: Long,
+    val launches: Int = 0,
+) {
+    val level: Int get() = Leveling.levelFor(launches)
+    val expPercent: Int get() = Leveling.progressPercent(launches)
+    val displayName: String get() = label.uppercase()
+}
+
+enum class Menu { ITEMS, MAGIC, EQUIP, STATUS, CONFIG }
+
+/** Window colors. Values are ARGB. */
+enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
+    AZURE("AZURE", 0xFF101850, 0xFF3048B8),
+    EMBER("EMBER", 0xFF3A0C12, 0xFFA8302C),
+    MOSS("MOSS", 0xFF0C2A16, 0xFF1F6A38),
+    DUSK("DUSK", 0xFF1C0C3A, 0xFF5E34A0),
+}
+
+enum class Spell(val title: String, val description: String) {
+    LIGHT("LIGHT", "Toggle the flashlight"),
+    ALARM("ALARM", "Set a new alarm"),
+    SNAP("SNAP", "Open the camera, ready to shoot"),
+    SCRY("SCRY", "Search the web"),
+    SUMMON("SUMMON", "Open the dialer"),
+}
+
+enum class ItemAction(val title: String) { USE("USE"), EQUIP("EQUIP"), REMOVE("REMOVE"), INFO("INFO"), DROP("DROP") }
+
+data class Settings(
+    val palette: WindowPalette = WindowPalette.AZURE,
+    val crt: Boolean = true,
+    val sound: Boolean = true,
+    val haptics: Boolean = true,
+    val singleTapLaunch: Boolean = false,
+    val pixelIcons: Boolean = true,
+    val stepGoal: Int = 8000,
+)
+
+sealed interface StepsState {
+    data class Count(val steps: Int) : StepsState
+    data object NeedsPermission : StepsState
+    data object NoSensor : StepsState
+}
+
+sealed interface QuestState {
+    data class Next(val title: String, val beginMillis: Long, val eventId: Long) : QuestState
+    data object NoneToday : QuestState
+    data object NeedsPermission : QuestState
+}
+
+data class Hud(
+    val batteryPercent: Int? = null,
+    val charging: Boolean = false,
+    val steps: StepsState = StepsState.NeedsPermission,
+    /** Unread notifications, or null while notification access is off. */
+    val gold: Int? = null,
+    val quest: QuestState = QuestState.NeedsPermission,
+)
+
+data class LogEntry(val time: String, val appKey: String, val text: String)
+
+data class UiState(
+    val loading: Boolean = true,
+    val apps: List<AppEntry> = emptyList(),
+    val party: List<AppEntry> = emptyList(),
+    /** Index into [party] the cursor is on, or -1 for none. */
+    val partyCursor: Int = 0,
+    val menu: Menu? = null,
+    val itemCursor: String? = null,
+    val query: String = "",
+    /** The app whose long-press action window is open. */
+    val actionTarget: AppEntry? = null,
+    val settings: Settings = Settings(),
+    val hud: Hud = Hud(),
+    val message: String = "",
+    val log: List<LogEntry> = emptyList(),
+    val launching: AppEntry? = null,
+    val torchOn: Boolean = false,
+) {
+    val filteredApps: List<AppEntry>
+        get() {
+            val q = query.trim()
+            return if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }
+        }
+}
+
+sealed interface UiEvent {
+    data class TapParty(val index: Int) : UiEvent
+    data class LongPress(val app: AppEntry) : UiEvent
+    data class TapItem(val app: AppEntry) : UiEvent
+    data class OpenMenu(val menu: Menu) : UiEvent
+    data object Back : UiEvent
+    data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
+    data class Query(val text: String) : UiEvent
+    data class Cast(val spell: Spell) : UiEvent
+    data class SetPalette(val palette: WindowPalette) : UiEvent
+    data class SetCrt(val on: Boolean) : UiEvent
+    data class SetSound(val on: Boolean) : UiEvent
+    data class SetHaptics(val on: Boolean) : UiEvent
+    data class SetSingleTap(val on: Boolean) : UiEvent
+    data class SetPixelIcons(val on: Boolean) : UiEvent
+    data object TapQuest : UiEvent
+    data object TapGold : UiEvent
+    data object TapSteps : UiEvent
+    data object SetAsHome : UiEvent
+}
+
+/** One-off actions the Activity performs (they need an Activity context). */
+sealed interface Effect {
+    data class Launch(val app: AppEntry) : Effect
+    data class ShowInfo(val app: AppEntry) : Effect
+    data class Uninstall(val app: AppEntry) : Effect
+    data class CastSpell(val spell: Spell) : Effect
+    data class RequestPermission(val permission: String) : Effect
+    data object OpenNotificationAccess : Effect
+    data object OpenHomeSettings : Effect
+    data class OpenQuest(val eventId: Long?) : Effect
+}

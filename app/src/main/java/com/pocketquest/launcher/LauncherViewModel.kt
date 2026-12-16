@@ -1,0 +1,482 @@
+package com.pocketquest.launcher
+
+import android.Manifest
+import android.app.Application
+import android.content.ComponentName
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.service.notification.NotificationListenerService
+import android.text.format.DateFormat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.pocketquest.launcher.audio.ChipSynth
+import com.pocketquest.launcher.audio.Sfx
+import com.pocketquest.launcher.data.AppRepository
+import com.pocketquest.launcher.data.SettingsStore
+import com.pocketquest.launcher.hud.GoldCounter
+import com.pocketquest.launcher.hud.GoldListenerService
+import com.pocketquest.launcher.hud.Torch
+import com.pocketquest.launcher.hud.batteryFlow
+import com.pocketquest.launcher.hud.hasPermission
+import com.pocketquest.launcher.hud.hasStepSensor
+import com.pocketquest.launcher.hud.notificationAccessEnabled
+import com.pocketquest.launcher.hud.readNextQuest
+import com.pocketquest.launcher.hud.stepPermission
+import com.pocketquest.launcher.hud.stepTotalFlow
+import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.Hud
+import com.pocketquest.launcher.model.ItemAction
+import com.pocketquest.launcher.model.LogEntry
+import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Settings
+import com.pocketquest.launcher.model.Spell
+import com.pocketquest.launcher.model.StepsState
+import com.pocketquest.launcher.model.UiEvent
+import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.pixel.IconRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+    private val context = application
+    val apps = AppRepository(application)
+    val icons = IconRepository(application.cacheDir, apps)
+    private val store = SettingsStore(application)
+    private val synth = ChipSynth()
+    private val torch = Torch(application)
+    private val vibrator: Vibrator? = application.getSystemService(Vibrator::class.java)
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val _effects = Channel<Effect>(Channel.BUFFERED)
+    val effects = _effects.receiveAsFlow()
+
+    /** Party slot that was tapped once and will launch on the next tap. */
+    private var armedSlot = -1
+    private var showingGreeting = true
+    private var stepsJob: Job? = null
+
+    init {
+        val installed = apps.changes().map { apps.load() }.flowOn(Dispatchers.IO)
+        viewModelScope.launch {
+            combine(installed, store.snapshots) { list, snap -> list to snap }.collect { (raw, snap) ->
+                val list = raw.map { it.copy(launches = snap.launches[it.key] ?: 0) }
+                val byKey = list.associateBy { it.key }
+                val partyKeys = snap.party ?: withContext(Dispatchers.IO) { apps.defaultParty(list) }.also { store.saveParty(it) }
+                _state.update { s ->
+                    s.copy(
+                        loading = false,
+                        apps = list,
+                        party = partyKeys.mapNotNull { byKey[it] },
+                        settings = snap.settings,
+                        log = snap.log,
+                        itemCursor = s.itemCursor?.takeIf { it in byKey },
+                        actionTarget = s.actionTarget?.let { byKey[it.key] },
+                    )
+                }
+                if (showingGreeting) say(greeting(), greeting = true)
+            }
+        }
+        viewModelScope.launch {
+            batteryFlow(context).collect { b -> _state.update { it.copy(hud = it.hud.copy(batteryPercent = b.percent, charging = b.charging)) } }
+        }
+        viewModelScope.launch {
+            GoldCounter.count.collect { gold ->
+                _state.update { it.copy(hud = it.hud.copy(gold = gold)) }
+                if (showingGreeting) say(greeting(), greeting = true)
+            }
+        }
+        viewModelScope.launch { torch.on.collect { on -> _state.update { it.copy(torchOn = on) } } }
+        viewModelScope.launch {
+            while (isActive) {
+                refreshQuest()
+                delay(60_000)
+            }
+        }
+        startSteps()
+    }
+
+    // ---- Lifecycle hooks from the Activity -------------------------------------------------
+
+    fun onResume() {
+        _state.update { it.copy(launching = null) }
+        startSteps()
+        viewModelScope.launch { refreshQuest() }
+        if (notificationAccessEnabled(context)) {
+            if (GoldCounter.count.value == null) {
+                NotificationListenerService.requestRebind(ComponentName(context, GoldListenerService::class.java))
+            }
+        } else {
+            GoldCounter.count.value = null
+        }
+    }
+
+    /** The home button was pressed while the launcher was already showing. */
+    fun onHome() {
+        armedSlot = -1
+        _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "") }
+        say(greeting(), greeting = true)
+    }
+
+    fun onPermissionResult() {
+        startSteps()
+        viewModelScope.launch { refreshQuest() }
+    }
+
+    fun onLaunchFailed(app: AppEntry) {
+        _state.update { it.copy(launching = null) }
+        sfx(Sfx.CANCEL)
+        say("${app.displayName} would not start. It may have been removed.")
+    }
+
+    fun onNothingToHandle() {
+        sfx(Sfx.CANCEL)
+        say("No app on this phone can do that yet.")
+    }
+
+    // ---- Player input ---------------------------------------------------------------------
+
+    fun onEvent(event: UiEvent) {
+        when (event) {
+            is UiEvent.TapParty -> tapParty(event.index)
+            is UiEvent.TapItem -> tapItem(event.app)
+            is UiEvent.LongPress -> {
+                sfx(Sfx.SELECT, haptic = true)
+                val slot = _state.value.party.indexOfFirst { it.key == event.app.key }
+                _state.update { it.copy(actionTarget = event.app, partyCursor = if (slot >= 0) slot else it.partyCursor) }
+                say("What will you do with ${event.app.displayName}?")
+            }
+            is UiEvent.OpenMenu -> openMenu(event.menu)
+            UiEvent.Back -> back()
+            is UiEvent.Act -> act(event.action, event.app)
+            is UiEvent.Query -> _state.update { it.copy(query = event.text, itemCursor = null) }
+            is UiEvent.Cast -> cast(event.spell)
+            is UiEvent.SetPalette -> changeSettings("Equipped ${event.palette.label} windows.") { it.copy(palette = event.palette) }
+            is UiEvent.SetCrt -> changeSettings("CRT filter ${onOff(event.on)}.") { it.copy(crt = event.on) }
+            is UiEvent.SetSound -> changeSettings("Sound ${onOff(event.on)}.") { it.copy(sound = event.on) }
+            is UiEvent.SetHaptics -> changeSettings("Haptics ${onOff(event.on)}.") { it.copy(haptics = event.on) }
+            is UiEvent.SetSingleTap -> changeSettings(
+                if (event.on) "Apps now open with a single tap." else "First tap selects, second tap opens.",
+            ) { it.copy(singleTapLaunch = event.on) }
+            is UiEvent.SetPixelIcons -> changeSettings(
+                if (event.on) "Icons are now pixel art." else "Icons now look like the originals.",
+            ) { it.copy(pixelIcons = event.on) }
+            UiEvent.TapQuest -> tapQuest()
+            UiEvent.TapGold -> tapGold()
+            UiEvent.TapSteps -> tapSteps()
+            UiEvent.SetAsHome -> {
+                sfx(Sfx.SELECT)
+                say("Pick Pocket Quest as your home app on the next screen.")
+                send(Effect.OpenHomeSettings)
+            }
+        }
+    }
+
+    private fun tapParty(index: Int) {
+        val s = _state.value
+        val app = s.party.getOrNull(index)
+        if (app == null) {
+            sfx(Sfx.CANCEL)
+            armedSlot = -1
+            _state.update { it.copy(partyCursor = index) }
+            say("An empty slot. Open ITEMS, pick an app and choose EQUIP.")
+            return
+        }
+        if (s.settings.singleTapLaunch || armedSlot == index) {
+            launch(app)
+            return
+        }
+        armedSlot = index
+        sfx(Sfx.BLIP)
+        _state.update { it.copy(partyCursor = index, actionTarget = null) }
+        say("${app.displayName}, LV ${app.level}. Tap again to use. Hold for more.")
+    }
+
+    private fun tapItem(app: AppEntry) {
+        val s = _state.value
+        if (s.settings.singleTapLaunch || s.itemCursor == app.key) {
+            launch(app)
+            return
+        }
+        sfx(Sfx.BLIP)
+        _state.update { it.copy(itemCursor = app.key) }
+        val used = if (app.launches == 1) "Used once." else if (app.launches > 1) "Used ${app.launches} times." else "Never used."
+        say("${app.displayName}, LV ${app.level}. $used Tap again to use.")
+    }
+
+    private fun openMenu(menu: Menu) {
+        sfx(Sfx.SELECT)
+        armedSlot = -1
+        _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null) }
+        say(
+            when (menu) {
+                Menu.ITEMS -> "Your bag holds ${_state.value.apps.size} items. Tap one to inspect, tap again to use."
+                Menu.MAGIC -> "Which spell will you cast?"
+                Menu.EQUIP -> "Change your gear: window color, CRT filter and icon style."
+                Menu.STATUS -> "Your vital signs, read from the phone."
+                Menu.CONFIG -> "Adjust how this world behaves."
+            },
+        )
+    }
+
+    private fun back() {
+        val s = _state.value
+        when {
+            s.actionTarget != null -> {
+                sfx(Sfx.CANCEL)
+                _state.update { it.copy(actionTarget = null) }
+                say(if (s.menu == null) greeting() else "Back to ${s.menu.name}.", greeting = s.menu == null)
+            }
+            s.menu != null -> {
+                sfx(Sfx.CANCEL)
+                _state.update { it.copy(menu = null, itemCursor = null, query = "") }
+                say(greeting(), greeting = true)
+            }
+        }
+    }
+
+    private fun act(action: ItemAction, explicit: AppEntry?) {
+        val s = _state.value
+        val app = explicit ?: s.actionTarget ?: s.apps.firstOrNull { it.key == s.itemCursor } ?: return
+        _state.update { it.copy(actionTarget = null) }
+        when (action) {
+            ItemAction.USE -> launch(app)
+            ItemAction.EQUIP -> equip(app)
+            ItemAction.REMOVE -> {
+                sfx(Sfx.CANCEL)
+                val keys = s.party.map { it.key } - app.key
+                viewModelScope.launch { store.saveParty(keys) }
+                say("${app.displayName} left the party.")
+            }
+            ItemAction.INFO -> {
+                sfx(Sfx.BLIP)
+                send(Effect.ShowInfo(app))
+            }
+            ItemAction.DROP -> {
+                sfx(Sfx.CANCEL)
+                say("Android will ask before ${app.displayName} is dropped for good.")
+                send(Effect.Uninstall(app))
+            }
+        }
+    }
+
+    private fun equip(app: AppEntry) {
+        val party = _state.value.party
+        if (party.any { it.key == app.key }) {
+            sfx(Sfx.CANCEL)
+            say("${app.displayName} is already in your party.")
+            return
+        }
+        sfx(Sfx.CAST, haptic = true)
+        val keys = party.map { it.key }.toMutableList()
+        val replaced: AppEntry?
+        if (keys.size < AppRepository.PARTY_SIZE) {
+            keys += app.key
+            replaced = null
+        } else {
+            val slot = _state.value.partyCursor.takeIf { it in keys.indices } ?: keys.lastIndex
+            replaced = party[slot]
+            keys[slot] = app.key
+        }
+        viewModelScope.launch { store.saveParty(keys) }
+        say(
+            if (replaced == null) "${app.displayName} joined the party!"
+            else "${app.displayName} joined the party! ${replaced.displayName} went back to the bag.",
+        )
+    }
+
+    private fun cast(spell: Spell) {
+        sfx(Sfx.CAST, haptic = true)
+        if (spell == Spell.LIGHT) {
+            val next = !_state.value.torchOn
+            if (!torch.available || !torch.set(next)) {
+                say("The spell fizzles. This phone has no flashlight to light.")
+                return
+            }
+            say(if (next) "You cast LIGHT! The flashlight flickers on." else "The light fades. Flashlight off.")
+            return
+        }
+        say("You cast ${spell.title}!")
+        send(Effect.CastSpell(spell))
+    }
+
+    private fun tapQuest() {
+        when (val q = _state.value.hud.quest) {
+            QuestState.NeedsPermission -> {
+                sfx(Sfx.SELECT)
+                say("Allow calendar access so your next event shows up as a quest.")
+                send(Effect.RequestPermission(Manifest.permission.READ_CALENDAR))
+            }
+            is QuestState.Next -> {
+                sfx(Sfx.BOOT)
+                send(Effect.OpenQuest(q.eventId))
+            }
+            QuestState.NoneToday -> {
+                sfx(Sfx.BOOT)
+                send(Effect.OpenQuest(null))
+            }
+        }
+    }
+
+    private fun tapGold() {
+        val gold = _state.value.hud.gold
+        sfx(Sfx.SELECT)
+        if (gold == null) {
+            say("Allow notification access so GOLD can count unread notifications. Only the count is used.")
+            send(Effect.OpenNotificationAccess)
+        } else {
+            say(goldLine(gold))
+        }
+    }
+
+    private fun tapSteps() {
+        when (_state.value.hud.steps) {
+            StepsState.NeedsPermission -> {
+                sfx(Sfx.SELECT)
+                say("Allow physical activity access so your steps become XP.")
+                stepPermission?.let { send(Effect.RequestPermission(it)) }
+            }
+            StepsState.NoSensor -> {
+                sfx(Sfx.CANCEL)
+                say("This phone has no step counter, so XP stays still.")
+            }
+            is StepsState.Count -> {
+                sfx(Sfx.BLIP)
+                val s = _state.value
+                val steps = (s.hud.steps as StepsState.Count).steps
+                val left = (s.settings.stepGoal - steps).coerceAtLeast(0)
+                say(if (left == 0) "Daily goal reached! A fine adventure." else "$left steps to today's goal of ${s.settings.stepGoal}.")
+            }
+        }
+    }
+
+    private fun launch(app: AppEntry) {
+        if (_state.value.launching != null) return
+        armedSlot = -1
+        sfx(Sfx.BOOT, haptic = true)
+        _state.update { it.copy(launching = app, menu = null, actionTarget = null, itemCursor = null, query = "") }
+        say("You used ${app.displayName}. Welcome back, hero.")
+        viewModelScope.launch {
+            store.recordLaunch(app.key, LogEntry(timeNow(), app.key, "Used ${app.displayName}"))
+        }
+        viewModelScope.launch {
+            delay(WIPE_MILLIS)
+            send(Effect.Launch(app))
+            delay(1_500)
+            _state.update { if (it.launching?.key == app.key) it.copy(launching = null) else it }
+        }
+    }
+
+    // ---- HUD ------------------------------------------------------------------------------
+
+    private fun startSteps() {
+        val steps = when {
+            !hasStepSensor(context) -> StepsState.NoSensor
+            stepPermission != null && !hasPermission(context, stepPermission) -> StepsState.NeedsPermission
+            else -> null
+        }
+        if (steps != null) {
+            stepsJob?.cancel()
+            stepsJob = null
+            _state.update { it.copy(hud = it.hud.copy(steps = steps)) }
+            return
+        }
+        if (stepsJob?.isActive == true) return
+        stepsJob = viewModelScope.launch {
+            stepTotalFlow(context).collect { total ->
+                val today = store.stepsToday(total, SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+                _state.update { it.copy(hud = it.hud.copy(steps = StepsState.Count(today))) }
+            }
+        }
+    }
+
+    private suspend fun refreshQuest() {
+        val quest = withContext(Dispatchers.IO) { readNextQuest(context) }
+        _state.update { it.copy(hud = it.hud.copy(quest = quest)) }
+    }
+
+    // ---- Helpers --------------------------------------------------------------------------
+
+    private fun changeSettings(message: String, transform: (Settings) -> Settings) {
+        val next = transform(_state.value.settings)
+        _state.update { it.copy(settings = next) }
+        viewModelScope.launch { store.update(transform) }
+        if (next.sound) sfx(Sfx.SELECT, settings = next)
+        say(message)
+    }
+
+    private fun say(text: String, greeting: Boolean = false) {
+        showingGreeting = greeting
+        _state.update { it.copy(message = text) }
+    }
+
+    private fun greeting(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val part = when {
+            hour < 5 -> "Up late"
+            hour < 12 -> "Good morning"
+            hour < 18 -> "Good afternoon"
+            else -> "Good evening"
+        }
+        val gold = _state.value.hud.gold
+        return if (gold == null) "$part, hero! Tap a party member twice to set out." else "$part, hero! ${goldLine(gold)}"
+    }
+
+    private fun goldLine(gold: Int) = when (gold) {
+        0 -> "No letters await. A quiet day."
+        1 -> "1 letter awaits you."
+        else -> "$gold letters await you."
+    }
+
+    private fun onOff(on: Boolean) = if (on) "on" else "off"
+
+    private fun timeNow(): String =
+        SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", Locale.getDefault()).format(Date())
+
+    private fun sfx(sfx: Sfx, haptic: Boolean = false, settings: Settings = _state.value.settings) {
+        if (settings.sound) synth.play(sfx)
+        if (haptic && settings.haptics) buzz()
+    }
+
+    private fun buzz() {
+        val v = vibrator ?: return
+        if (!v.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+        } else {
+            v.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+
+    private fun send(effect: Effect) {
+        _effects.trySend(effect)
+    }
+
+    override fun onCleared() {
+        synth.release()
+        torch.release()
+    }
+
+    private companion object { const val WIPE_MILLIS = 420L }
+}

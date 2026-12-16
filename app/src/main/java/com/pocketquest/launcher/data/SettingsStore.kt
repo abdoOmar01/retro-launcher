@@ -1,0 +1,131 @@
+package com.pocketquest.launcher.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.pocketquest.launcher.model.LogEntry
+import com.pocketquest.launcher.model.Settings
+import com.pocketquest.launcher.model.WindowPalette
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "pocket_quest")
+
+/** Everything the launcher remembers: settings, party, launch counts, the adventure log. */
+class SettingsStore(private val context: Context) {
+    private object Keys {
+        val palette = stringPreferencesKey("palette")
+        val crt = booleanPreferencesKey("crt")
+        val sound = booleanPreferencesKey("sound")
+        val haptics = booleanPreferencesKey("haptics")
+        val singleTap = booleanPreferencesKey("single_tap")
+        val pixelIcons = booleanPreferencesKey("pixel_icons")
+        val stepGoal = intPreferencesKey("step_goal")
+        val party = stringPreferencesKey("party")
+        val launches = stringPreferencesKey("launches")
+        val log = stringPreferencesKey("log")
+        val stepBaseline = intPreferencesKey("step_baseline")
+        val stepBaselineDay = stringPreferencesKey("step_baseline_day")
+    }
+
+    data class Snapshot(
+        val settings: Settings,
+        /** null until the player has a saved party; then the saved app keys in order. */
+        val party: List<String>?,
+        val launches: Map<String, Int>,
+        val log: List<LogEntry>,
+    )
+
+    val snapshots: Flow<Snapshot> = context.dataStore.data.map { p -> p.toSnapshot() }
+
+    private fun Preferences.toSnapshot() = Snapshot(
+        settings = Settings(
+            palette = this[Keys.palette]?.let { name -> WindowPalette.entries.firstOrNull { it.name == name } } ?: WindowPalette.AZURE,
+            crt = this[Keys.crt] ?: true,
+            sound = this[Keys.sound] ?: true,
+            haptics = this[Keys.haptics] ?: true,
+            singleTapLaunch = this[Keys.singleTap] ?: false,
+            pixelIcons = this[Keys.pixelIcons] ?: true,
+            stepGoal = this[Keys.stepGoal] ?: 8000,
+        ),
+        party = this[Keys.party]?.split('\n')?.filter { it.isNotBlank() },
+        launches = decodeCounts(this[Keys.launches].orEmpty()),
+        log = decodeLog(this[Keys.log].orEmpty()),
+    )
+
+    suspend fun update(transform: (Settings) -> Settings) {
+        context.dataStore.edit { p ->
+            val next = transform(p.toSnapshot().settings)
+            p[Keys.palette] = next.palette.name
+            p[Keys.crt] = next.crt
+            p[Keys.sound] = next.sound
+            p[Keys.haptics] = next.haptics
+            p[Keys.singleTap] = next.singleTapLaunch
+            p[Keys.pixelIcons] = next.pixelIcons
+            p[Keys.stepGoal] = next.stepGoal
+        }
+    }
+
+    suspend fun saveParty(keys: List<String>) {
+        context.dataStore.edit { it[Keys.party] = keys.joinToString("\n") }
+    }
+
+    /** Counts a launch and adds a line to the adventure log (newest first, last [LOG_SIZE] kept). */
+    suspend fun recordLaunch(key: String, entry: LogEntry) {
+        context.dataStore.edit { p ->
+            val counts = decodeCounts(p[Keys.launches].orEmpty()).toMutableMap()
+            counts[key] = (counts[key] ?: 0) + 1
+            p[Keys.launches] = encodeCounts(counts)
+            p[Keys.log] = encodeLog((listOf(entry) + decodeLog(p[Keys.log].orEmpty())).take(LOG_SIZE))
+        }
+    }
+
+    /**
+     * The step counter sensor counts from boot. Returns today's steps given the sensor's
+     * running total, resetting the baseline when the day changes or the phone rebooted.
+     */
+    suspend fun stepsToday(sensorTotal: Int, today: String): Int {
+        var result = 0
+        context.dataStore.edit { p ->
+            val day = p[Keys.stepBaselineDay]
+            val base = p[Keys.stepBaseline]
+            if (day != today || base == null || sensorTotal < base) {
+                p[Keys.stepBaselineDay] = today
+                p[Keys.stepBaseline] = sensorTotal
+                result = 0
+            } else {
+                result = sensorTotal - base
+            }
+        }
+        return result
+    }
+
+    suspend fun current(): Snapshot = snapshots.first()
+
+    companion object {
+        const val LOG_SIZE = 6
+
+        fun encodeCounts(counts: Map<String, Int>): String =
+            counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+        fun decodeCounts(text: String): Map<String, Int> =
+            text.lineSequence().mapNotNull { line ->
+                val tab = line.lastIndexOf('\t')
+                if (tab <= 0) null else line.substring(tab + 1).toIntOrNull()?.let { line.substring(0, tab) to it }
+            }.toMap()
+
+        fun encodeLog(log: List<LogEntry>): String =
+            log.joinToString("\n") { listOf(it.time, it.appKey, it.text.replace('\t', ' ').replace('\n', ' ')).joinToString("\t") }
+
+        fun decodeLog(text: String): List<LogEntry> =
+            text.lineSequence().mapNotNull { line ->
+                val parts = line.split('\t')
+                if (parts.size == 3) LogEntry(parts[0], parts[1], parts[2]) else null
+            }.toList()
+    }
+}

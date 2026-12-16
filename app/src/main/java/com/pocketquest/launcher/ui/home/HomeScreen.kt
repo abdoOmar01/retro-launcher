@@ -1,0 +1,424 @@
+package com.pocketquest.launcher.ui.home
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.StepsState
+import com.pocketquest.launcher.model.UiEvent
+import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.WindowPalette
+import com.pocketquest.launcher.pixel.Sprites
+import com.pocketquest.launcher.ui.components.AppIcon
+import com.pocketquest.launcher.ui.components.CrtOverlay
+import com.pocketquest.launcher.ui.components.LaunchOverlay
+import com.pocketquest.launcher.ui.components.LocalStillFrame
+import com.pocketquest.launcher.ui.components.PixelBar
+import com.pocketquest.launcher.ui.components.PixelHand
+import com.pocketquest.launcher.ui.components.SkyBackground
+import com.pocketquest.launcher.ui.components.SpriteImage
+import com.pocketquest.launcher.ui.components.Txt
+import com.pocketquest.launcher.ui.components.TypewriterText
+import com.pocketquest.launcher.ui.components.blinkPhase
+import com.pocketquest.launcher.ui.components.inset
+import com.pocketquest.launcher.ui.components.retroClick
+import com.pocketquest.launcher.ui.components.retroWindow
+import com.pocketquest.launcher.ui.menus.ActionWindow
+import com.pocketquest.launcher.ui.menus.MenuWindow
+import com.pocketquest.launcher.ui.theme.Retro
+import kotlinx.coroutines.delay
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Sizes that shrink on short screens so everything still fits. */
+private class Metrics(val compact: Boolean) {
+    val dialogue: Dp = if (compact) 96.dp else 120.dp
+    val commandRow: Dp = if (compact) 34.dp else 40.dp
+}
+
+@Composable
+fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
+    val palette = state.settings.palette
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val m = Metrics(compact = maxHeight < 780.dp)
+        val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
+        val swipe = with(LocalDensity.current) { 90.dp.toPx() }
+        val menuOpen = state.menu != null
+
+        SkyBackground()
+        Column(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(menuOpen) {
+                    if (menuOpen) return@pointerInput
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenMenu(Menu.ITEMS)) },
+                    ) { _, dy -> total += dy }
+                }
+                // While a window is open on top, hide the home screen from TalkBack.
+                .then(if (menuOpen || state.actionTarget != null) Modifier.clearAndSetSemantics { } else Modifier)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().height(topHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PartyWindow(state, onEvent, Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.width(128.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CommandWindow(state.menu, palette, m.commandRow, onEvent)
+                    GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
+                    TimeWindow(palette, Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            HudWindow(state, onEvent)
+            Spacer(Modifier.height(10.dp))
+            QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+            }
+            DialogueBox(state.message, palette, Modifier.height(m.dialogue))
+        }
+
+        if (menuOpen || state.actionTarget != null) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                if (menuOpen) {
+                    MenuWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                state.actionTarget?.let { target ->
+                    Spacer(Modifier.height(8.dp))
+                    ActionWindow(target, state, onEvent, Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(m.dialogue + 12.dp))
+            }
+        }
+
+        if (state.settings.crt) CrtOverlay()
+        state.launching?.let { LaunchOverlay(it, state.settings.pixelIcons) }
+    }
+}
+
+@Composable
+private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .retroWindow(state.settings.palette)
+            .padding(horizontal = 2.dp, vertical = 4.dp)
+            .semantics { contentDescription = "Party" },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        for (slot in 0 until 4) {
+            val app = state.party.getOrNull(slot)
+            val selected = state.menu == null && state.partyCursor == slot
+            PartyRow(
+                app = app,
+                selected = selected,
+                pixelIcons = state.settings.pixelIcons,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                onTap = { onEvent(UiEvent.TapParty(slot)) },
+                onHold = app?.let { { onEvent(UiEvent.LongPress(it)) } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PartyRow(app: AppEntry?, selected: Boolean, pixelIcons: Boolean, modifier: Modifier, onTap: () -> Unit, onHold: (() -> Unit)?) {
+    Box(
+        modifier
+            .background(if (selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
+            .retroClick(app?.let { "Select ${it.label}" } ?: "Empty slot", onLongClick = onHold, onClick = onTap)
+            .semantics { contentDescription = app?.let { "${it.label}, level ${it.level}" } ?: "Empty party slot" },
+    ) {
+        if (selected) PixelHand(Modifier.align(Alignment.CenterStart))
+        Row(
+            Modifier.fillMaxSize().padding(start = 26.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(52.dp)
+                    .background(Retro.Ink, RoundedCornerShape(3.dp))
+                    .border(2.dp, Retro.Steel, RoundedCornerShape(3.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (app != null) AppIcon(app, pixelIcons, 44.dp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (app == null) {
+                    Txt("EMPTY", Retro.label(11.sp, Retro.Mist))
+                    Txt("Equip from ITEMS", Retro.body(18.sp, Retro.Mist), maxLines = 2)
+                } else {
+                    Txt(app.displayName, Retro.label(11.sp), maxLines = 1)
+                    Txt("LV ${app.level}", Retro.body(20.sp, Retro.Mist))
+                    PixelBar(app.expPercent / 100f, Retro.Green, Modifier.width(84.dp), height = 7.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp, onEvent: (UiEvent) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .retroWindow(palette)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Menu.entries.forEach { menu ->
+            val selected = current == menu
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(rowHeight)
+                    .retroClick("Open ${menu.name.lowercase()}") { onEvent(UiEvent.OpenMenu(menu)) },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (selected) PixelHand()
+                Txt(menu.name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoldWindow(gold: Int?, palette: WindowPalette, onTap: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .retroWindow(palette)
+            .retroClick(if (gold == null) "Enable unread count" else "Unread notifications", onClick = onTap)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Txt("GOLD", Retro.label(9.sp, Retro.Gold))
+        if (gold == null) {
+            Txt("OFF", Retro.label(12.sp))
+            Txt("Tap to enable", Retro.body(18.sp, Retro.Mist), maxLines = 1)
+        } else {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Txt(gold.toString(), Retro.label(16.sp), maxLines = 1)
+                Txt("unread", Retro.body(19.sp, Retro.Mist), maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeWindow(palette: WindowPalette, modifier: Modifier) {
+    val context = LocalContext.current
+    val still = LocalStillFrame.current
+    val now by produceState(Date()) {
+        while (!still) {
+            delay(1000)
+            value = Date()
+        }
+    }
+    val is24 = DateFormat.is24HourFormat(context)
+    val clock = SimpleDateFormat(if (is24) "HH:mm" else "h:mm", Locale.getDefault()).format(now)
+    val date = SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(now).uppercase()
+    Column(
+        modifier
+            .fillMaxWidth()
+            .retroWindow(palette)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Txt("TIME", Retro.label(9.sp, Retro.Gold))
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt(clock, Retro.label(16.sp), maxLines = 1)
+            if (!is24) Txt(SimpleDateFormat("a", Locale.getDefault()).format(now), Retro.body(18.sp, Retro.Mist), maxLines = 1)
+        }
+        Txt(date, Retro.body(19.sp, Retro.Mist), maxLines = 1)
+    }
+}
+
+@Composable
+private fun HudWindow(state: UiState, onEvent: (UiEvent) -> Unit) {
+    val hud = state.hud
+    val battery = hud.batteryPercent
+    val numbers = NumberFormat.getIntegerInstance()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .retroWindow(state.settings.palette)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatRow(
+            label = "HP",
+            sub = if (hud.charging) "Charging" else "Battery",
+            fraction = (battery ?: 0) / 100f,
+            color = if (battery != null && battery < 20) Retro.Red else Retro.Green,
+            value = battery?.let { "$it%" } ?: "--",
+            description = battery?.let { "Battery $it percent${if (hud.charging) ", charging" else ""}" } ?: "Battery unknown",
+        )
+        val goal = state.settings.stepGoal
+        when (val steps = hud.steps) {
+            is StepsState.Count -> StatRow(
+                label = "XP", sub = "Steps", fraction = steps.steps / goal.toFloat(), color = Retro.Gold,
+                value = numbers.format(steps.steps), description = "${steps.steps} steps of $goal today",
+                onTap = { onEvent(UiEvent.TapSteps) },
+            )
+            StepsState.NeedsPermission -> StatRow(
+                label = "XP", sub = "Steps", fraction = 0f, color = Retro.Gold, value = "OFF",
+                description = "Step tracking is off. Tap to turn it on", onTap = { onEvent(UiEvent.TapSteps) },
+            )
+            StepsState.NoSensor -> StatRow(
+                label = "XP", sub = "Steps", fraction = 0f, color = Retro.Gold, value = "--",
+                description = "No step counter on this phone", onTap = { onEvent(UiEvent.TapSteps) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatRow(label: String, sub: String, fraction: Float, color: androidx.compose.ui.graphics.Color, value: String, description: String, onTap: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onTap != null) Modifier.retroClick(description, onClick = onTap) else Modifier)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.width(74.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt(label, Retro.label(11.sp))
+            Txt(sub, Retro.body(18.sp, Retro.Mist))
+        }
+        PixelBar(fraction, color, Modifier.weight(1f))
+        Txt(value, Retro.label(11.sp), Modifier.width(66.dp), maxLines = 1, align = TextAlign.End)
+    }
+}
+
+@Composable
+private fun QuestWindow(quest: QuestState, palette: WindowPalette, onTap: () -> Unit) {
+    val context = LocalContext.current
+    val (title, time) = when (quest) {
+        is QuestState.Next -> {
+            val now = System.currentTimeMillis()
+            val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+            quest.title to if (quest.beginMillis <= now) "NOW" else SimpleDateFormat(pattern, Locale.getDefault()).format(Date(quest.beginMillis))
+        }
+        QuestState.NoneToday -> "No quests in the next day" to ""
+        QuestState.NeedsPermission -> "Tap to read your calendar" to ""
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .retroWindow(palette)
+            .retroClick("Next quest: $title", onClick = onTap)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SpriteImage(Sprites.calendar, Modifier.size(32.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt("NEXT QUEST", Retro.label(9.sp, Retro.Gold))
+            Txt(title, Retro.body(22.sp), maxLines = 1)
+        }
+        if (time.isNotEmpty()) Txt(time.uppercase(), Retro.label(11.sp), maxLines = 1)
+    }
+}
+
+@Composable
+private fun SwipeHint(onTap: () -> Unit) {
+    val blink = blinkPhase()
+    Column(
+        Modifier
+            .background(Retro.Ink.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+            .retroClick("Open items", onClick = onTap)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SpriteImage(Sprites.arrowUp, Modifier.size(14.dp, 8.dp).alpha(if (blink) 0f else 1f))
+        Txt("SWIPE UP · ITEMS", Retro.label(9.sp, Retro.Mist))
+    }
+}
+
+@Composable
+private fun DialogueBox(message: String, palette: WindowPalette, modifier: Modifier) {
+    var done by remember { mutableStateOf(false) }
+    val blink = blinkPhase()
+    Box(modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .retroWindow(palette)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            TypewriterText(message, Retro.body(24.sp), Modifier.padding(top = 6.dp)) { done = it }
+            if (done) {
+                SpriteImage(Sprites.arrowDown, Modifier.align(Alignment.BottomEnd).size(14.dp, 8.dp).alpha(if (blink) 0f else 1f))
+            }
+        }
+        Txt(
+            "GUIDE",
+            Retro.label(9.sp, Retro.Gold),
+            Modifier
+                .offset(x = 12.dp, y = (-10).dp)
+                .background(Retro.Ink, RoundedCornerShape(4.dp))
+                .border(2.dp, Retro.White, RoundedCornerShape(4.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .semantics { heading() },
+        )
+    }
+}

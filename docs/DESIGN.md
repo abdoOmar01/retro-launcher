@@ -52,14 +52,15 @@ Command menus open as one large window over the top half; the dialogue box stays
 - Tap moves the cursor (blip). Tapping the selected app launches it (boot jingle + wipe to a "NOW LOADING" screen). CONFIG can switch to single-tap launch.
 - ITEMS: search ("FIND ITEM"); select an app, then USE / EQUIP (join party, replacing the last slot) / INFO (Android app details) / DROP (uninstall request).
 - BACK closes a menu (cancel sound). Swipe up from home opens ITEMS.
-- Phase 2 adds long-press on any app for the same USE / EQUIP / INFO / DROP submenu.
+- Long-press any app for a small window with USE / EQUIP (or REMOVE for party members) / INFO / DROP.
 
 ## Pixel icons
 
 Mockup: hand-drawn 16×16 sprites with up to 5 colors each.
-App: render each real app icon to 16×16 (or 24×24), map every pixel to the
-nearest color of a limited palette (or median-cut to 8 colors), outline with
-ink, scale back up with nearest-neighbor, and cache on disk.
+App (`pixel/PixelArt.kt`): render each real app icon at 108×108, area-average it
+down to 18×18, snap every pixel to a shared 32-color palette (soft edges become
+fully clear or fully opaque), pad to 20×20 and outline in ink. Drawn with
+nearest-neighbor scaling; cached as PNG per app version.
 
 ## Sound
 
@@ -75,6 +76,6 @@ Generated square-wave sequences, no audio files:
 
 ## CRT filter
 
-Toggleable overlay: 1px dark scanline every 3px at 22% black, plus a radial
-vignette to 50% black at the corners. Phase 2: an AGSL shader on Android 13+,
-a Canvas fallback below that.
+Toggleable overlay: 1dp dark scanline every 3dp at 22% black, plus a radial
+vignette to 50% black at the corners. The app draws it with a Compose Canvas on
+every Android version (no shader needed).

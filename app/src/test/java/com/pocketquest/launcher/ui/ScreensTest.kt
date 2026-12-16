@@ -1,0 +1,183 @@
+package com.pocketquest.launcher.ui
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.CompositionLocalProvider
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeUp
+import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.StepsState
+import com.pocketquest.launcher.model.UiEvent
+import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.WindowPalette
+import com.pocketquest.launcher.ui.components.LocalIconLoader
+import com.pocketquest.launcher.ui.components.LocalStillFrame
+import com.pocketquest.launcher.ui.home.HomeScreen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Renders the real home screen and menus with Robolectric's native graphics and saves
+ * each one to app/build/screenshots, then checks that taps reach the right events.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
+class ScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val events = mutableListOf<UiEvent>()
+    private val base = Fixtures.home
+
+    private fun show(state: UiState) {
+        rule.setContent {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true) {
+                HomeScreen(state, { events += it })
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun snap(name: String) {
+        val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
+        // Draw the window's view tree directly; captureToImage() waits for a frame Robolectric never sends.
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun home() {
+        show(base)
+        rule.onNodeWithText("MESSAGES").assertExists()
+        rule.onNodeWithText("Team sync").assertExists()
+        rule.onNodeWithText("82%").assertExists()
+        snap("01-home")
+    }
+
+    @Test fun homeBeforePermissions() {
+        show(
+            base.copy(
+                party = base.party.take(3),
+                hud = base.hud.copy(steps = StepsState.NeedsPermission, gold = null, quest = QuestState.NeedsPermission),
+                message = "Good evening, hero! Tap a party member twice to set out.",
+            ),
+        )
+        rule.onNodeWithText("EMPTY").assertExists()
+        rule.onNodeWithText("Tap to read your calendar").assertExists()
+        snap("02-home-before-permissions")
+    }
+
+    @Test fun items() {
+        show(base.copy(menu = Menu.ITEMS, itemCursor = "app.Calendar", message = "CALENDAR, LV 12. Used 121 times. Tap again to use."))
+        snap("03-items")
+    }
+
+    @Test fun itemsSearch() {
+        show(base.copy(menu = Menu.ITEMS, query = "ca", message = "Your bag holds 16 items."))
+        rule.onNodeWithText("Calculator").assertExists()
+        rule.onNodeWithText("Camera").assertExists()
+        rule.onNodeWithText("Calendar").assertExists()
+        rule.onNodeWithText("Music").assertDoesNotExist()
+        snap("04-items-search")
+    }
+
+    @Test fun magic() {
+        show(base.copy(menu = Menu.MAGIC, torchOn = true, message = "You cast LIGHT! The flashlight flickers on."))
+        snap("05-magic")
+    }
+
+    @Test fun equipEmberNoCrt() {
+        show(base.copy(menu = Menu.EQUIP, settings = base.settings.copy(palette = WindowPalette.EMBER, crt = false), message = "Equipped EMBER windows."))
+        snap("06-equip-ember")
+    }
+
+    @Test fun status() {
+        show(base.copy(menu = Menu.STATUS, message = "Your vital signs, read from the phone."))
+        snap("07-status")
+    }
+
+    @Test fun config() {
+        show(base.copy(menu = Menu.CONFIG, settings = base.settings.copy(palette = WindowPalette.DUSK), message = "Adjust how this world behaves."))
+        snap("08-config")
+    }
+
+    @Test fun longPressWindow() {
+        show(base.copy(actionTarget = Fixtures.app("Camera"), partyCursor = 2, message = "What will you do with CAMERA?"))
+        rule.onNodeWithText("REMOVE").assertExists()
+        snap("09-long-press")
+    }
+
+    @Test fun launching() {
+        show(base.copy(launching = Fixtures.app("Messages")))
+        snap("10-launching")
+    }
+
+    @Test fun originalIconsMoss() {
+        show(base.copy(settings = base.settings.copy(pixelIcons = false, palette = WindowPalette.MOSS)))
+        snap("11-original-icons-moss")
+    }
+
+    @Test fun shortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        show(base)
+        snap("12-short-screen")
+    }
+
+    // ---- Input reaches the right events ----
+
+    @Test fun tapsAndHolds() {
+        show(base)
+        rule.onNodeWithText("ITEMS").performClick()
+        rule.onNodeWithText("PHONE").performClick()
+        rule.onNodeWithContentDescription("Phone, level 43").performTouchInput { longClick() }
+        rule.onNodeWithText("Team sync").performClick()
+        rule.onNodeWithText("unread").performClick()
+        assertEquals(
+            listOf(UiEvent.OpenMenu(Menu.ITEMS), UiEvent.TapParty(0), UiEvent.LongPress(Fixtures.app("Phone")), UiEvent.TapQuest, UiEvent.TapGold),
+            events,
+        )
+    }
+
+    @Test fun tapsOnAMenuBackgroundDoNotReachTheHomeScreen() {
+        show(base.copy(menu = Menu.MAGIC))
+        // Blank area of the MAGIC window, right over where the party sits.
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.3f, height * 0.62f)) }
+        assertTrue(events.toString(), events.none { it is UiEvent.TapParty })
+    }
+
+    @Test fun swipeUpOpensItems() {
+        show(base)
+        rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.3f) }
+        assertTrue(events.toString(), UiEvent.OpenMenu(Menu.ITEMS) in events)
+    }
+
+    @Test fun itemsMenuInput() {
+        show(base.copy(menu = Menu.ITEMS, itemCursor = "app.Music"))
+        rule.onNodeWithText("Weather").performClick()
+        // The command window's EQUIP is hidden from the tree while the menu covers it.
+        rule.onNodeWithText("EQUIP").performClick()
+        rule.onNodeWithText("BACK").performClick()
+        assertEquals(
+            listOf(UiEvent.TapItem(Fixtures.app("Weather")), UiEvent.Act(com.pocketquest.launcher.model.ItemAction.EQUIP, Fixtures.app("Music")), UiEvent.Back),
+            events,
+        )
+    }
+}
