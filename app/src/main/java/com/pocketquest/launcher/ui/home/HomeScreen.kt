@@ -122,7 +122,14 @@ fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = 
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
             }
-            DialogueBox(state.message, palette, Modifier.height(m.dialogue))
+            DialogueBox(
+                message = state.message,
+                continues = state.dialogueContinues,
+                palette = palette,
+                textSize = if (m.compact) 21 else 24,
+                onContinue = { onEvent(UiEvent.AdvanceDialogue) },
+                modifier = Modifier.height(m.dialogue),
+            )
         }
 
         if (menuOpen || state.actionTarget != null) {
@@ -394,7 +401,14 @@ private fun SwipeHint(onTap: () -> Unit) {
 }
 
 @Composable
-private fun DialogueBox(message: String, palette: WindowPalette, modifier: Modifier) {
+private fun DialogueBox(
+    message: String,
+    continues: Boolean,
+    palette: WindowPalette,
+    textSize: Int,
+    onContinue: () -> Unit,
+    modifier: Modifier,
+) {
     var done by remember { mutableStateOf(false) }
     val blink = blinkPhase()
     Box(modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -402,11 +416,13 @@ private fun DialogueBox(message: String, palette: WindowPalette, modifier: Modif
             Modifier
                 .fillMaxSize()
                 .retroWindow(palette)
+                .then(if (continues) Modifier.retroClick("Continue", onClick = onContinue) else Modifier)
                 .padding(horizontal = 10.dp, vertical = 8.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
-            TypewriterText(message, Retro.body(24.sp), Modifier.padding(top = 6.dp)) { done = it }
-            if (done) {
+            TypewriterText(message, Retro.body(textSize.sp), Modifier.padding(top = 6.dp)) { done = it }
+            // The blinking arrow means "tap to continue", as in the games.
+            if (done && continues) {
                 SpriteImage(Sprites.arrowDown, Modifier.align(Alignment.BottomEnd).size(14.dp, 8.dp).alpha(if (blink) 0f else 1f))
             }
         }

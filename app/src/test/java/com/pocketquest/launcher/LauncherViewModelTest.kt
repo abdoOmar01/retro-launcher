@@ -87,12 +87,49 @@ class LauncherViewModelTest {
         vm.onEvent(UiEvent.Cast(Spell.SNAP))
         vm.onEvent(UiEvent.TapQuest)
         vm.onEvent(UiEvent.TapGold)
+        vm.onEvent(UiEvent.TapGold) // a second tap skips the guide's explanation
         vm.onEvent(UiEvent.SetAsHome)
         vm.waitFor("effects") { effects.size == 4 }
         assertEquals(Effect.CastSpell(Spell.SNAP), effects[0])
         assertEquals(Effect.RequestPermission(android.Manifest.permission.READ_CALENDAR), effects[1])
         assertEquals(Effect.OpenNotificationAccess, effects[2])
         assertEquals(Effect.OpenHomeSettings, effects[3])
+    }
+
+    @Test fun `GOLD guide pages through the unlock steps, then opens the settings`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+
+        vm.onEvent(UiEvent.TapGold)
+        val seen = mutableListOf(vm.state.value.message)
+        while (seen.last() != "Tap this box to open the settings.") {
+            assertTrue(vm.state.value.dialogueContinues)
+            vm.onEvent(UiEvent.AdvanceDialogue)
+            seen += vm.state.value.message
+            assertTrue("guide never ended: $seen", seen.size < 10)
+        }
+        assertTrue(seen.toString(), seen.any { it.contains("Allow restricted settings") }) // Android 13+ (tests run on 35)
+        seen.forEach { assertTrue("too long for a small screen: $it", it.length <= 58) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(effects.isEmpty()) // nothing opens until the player is done reading
+
+        vm.onEvent(UiEvent.AdvanceDialogue)
+        vm.waitFor("settings opened") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.OpenNotificationAccess), effects)
+        assertFalse(vm.state.value.dialogueContinues)
+        assertTrue(vm.state.value.message.contains("hero"))
+    }
+
+    @Test fun `any other action cancels the guide`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.TapGold)
+        vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
+        assertFalse(vm.state.value.dialogueContinues)
+        vm.onEvent(UiEvent.AdvanceDialogue) // nothing left to advance
+        assertEquals(Menu.EQUIP, vm.state.value.menu)
     }
 
     @Test fun `settings are saved and come back after a restart`() {

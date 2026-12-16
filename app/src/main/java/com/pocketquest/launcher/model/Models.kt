@@ -81,6 +81,8 @@ data class UiState(
     val settings: Settings = Settings(),
     val hud: Hud = Hud(),
     val message: String = "",
+    /** The guide has more to say: tapping the dialogue box shows the next page or finishes. */
+    val dialogueContinues: Boolean = false,
     val log: List<LogEntry> = emptyList(),
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
@@ -111,6 +113,7 @@ sealed interface UiEvent {
     data object TapGold : UiEvent
     data object TapSteps : UiEvent
     data object SetAsHome : UiEvent
+    data object AdvanceDialogue : UiEvent
 }
 
 /** One-off actions the Activity performs (they need an Activity context). */

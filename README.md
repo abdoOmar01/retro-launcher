@@ -17,7 +17,7 @@ show up as **HP**, **XP** and **GOLD**.
 | Phase | What | State |
 |---|---|---|
 | 1 | Interactive HTML mockup | Done |
-| 2 | Android app (Kotlin + Jetpack Compose) | First version done; not yet tried on a real phone |
+| 2 | Android app (Kotlin + Jetpack Compose) | First version done; tried on one phone |
 
 ## Install it on your phone
 
@@ -29,6 +29,20 @@ show up as **HP**, **XP** and **GOLD**.
    (Or open Pocket Quest, go to **CONFIG**, tap **SET AS HOME APP**.)
 
 To go back to your old launcher, pick it again under Android Settings > Apps > Default apps > Home app.
+
+### Turning on GOLD (notification access)
+
+Tap the GOLD box. The GUIDE box explains each step; tap it to go on, and the last tap opens
+Pocket Quest's own notification-access page.
+
+On Android 13 and later the switch there may be greyed out, because Android locks
+notification access for apps installed from a file. To unlock it: Settings > Apps >
+Pocket Quest (App info) > three-dot menu (top right) > **Allow restricted settings**, then
+tap GOLD again. That menu item only appears after you have tried the switch once.
+
+Play Protect may also warn about or block the install, for the same reason: an app from a
+file that asks for notification access. That is expected for a build that is not from the
+Play Store.
 
 ## What it does
 
@@ -54,7 +68,7 @@ event's title and time.
 
 ### Known limits
 
-- Tested on the JVM (rendered screens, input and ViewModel tests), not yet on a real phone.
+- Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
 - Not yet: app shortcuts in MAGIC, A–Z jump in ITEMS, widgets, a party bigger than 4, landscape.

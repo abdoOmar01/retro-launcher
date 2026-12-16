@@ -2,9 +2,11 @@ package com.pocketquest.launcher
 
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -19,6 +21,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.pocketquest.launcher.hud.GoldListenerService
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.ui.PocketQuestApp
@@ -67,7 +70,7 @@ class MainActivity : ComponentActivity() {
             is Effect.Uninstall -> start(vm.apps.uninstallIntent(effect.app))
             is Effect.CastSpell -> cast(effect.spell)
             is Effect.RequestPermission -> askPermission.launch(effect.permission)
-            Effect.OpenNotificationAccess -> start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            Effect.OpenNotificationAccess -> openNotificationAccess()
             Effect.OpenHomeSettings -> start(Intent(Settings.ACTION_HOME_SETTINGS))
             is Effect.OpenQuest -> start(
                 if (effect.eventId != null) {
@@ -91,6 +94,30 @@ class MainActivity : ComponentActivity() {
         if (!start(intent) && spell == Spell.SCRY) {
             start(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER))
         }
+    }
+
+    /**
+     * Opens Pocket Quest's own notification-access switch (Android 11+), or the list of
+     * all apps with notification access where that screen doesn't exist.
+     */
+    private fun openNotificationAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                ComponentName(this, GoldListenerService::class.java).flattenToString(),
+            )
+            if (tryStart(detail)) return
+        }
+        start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    private fun tryStart(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
     }
 
     /** Starts [intent]; says so in the dialogue box when no app can handle it. */

@@ -75,6 +75,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Party slot that was tapped once and will launch on the next tap. */
     private var armedSlot = -1
     private var showingGreeting = true
+
+    /** Multi-page guide text, RPG style: tap the box for the next page, then [afterPages] runs. */
+    private var pages: List<String> = emptyList()
+    private var page = 0
+    private var afterPages: (() -> Unit)? = null
+    private var goldGuideShowing = false
     private var stepsJob: Job? = null
 
     init {
@@ -185,6 +191,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             UiEvent.TapQuest -> tapQuest()
             UiEvent.TapGold -> tapGold()
             UiEvent.TapSteps -> tapSteps()
+            UiEvent.AdvanceDialogue -> advanceDialogue()
             UiEvent.SetAsHome -> {
                 sfx(Sfx.SELECT)
                 say("Pick Pocket Quest as your home app on the next screen.")
@@ -343,8 +350,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val gold = _state.value.hud.gold
         sfx(Sfx.SELECT)
         if (gold == null) {
-            say("Allow notification access so GOLD can count unread notifications. Only the count is used.")
-            send(Effect.OpenNotificationAccess)
+            if (goldGuideShowing) {
+                // Second tap on GOLD: the player already knows the drill.
+                openNotificationAccess()
+            } else {
+                sayPages(goldGuidePages(), then = ::openNotificationAccess)
+                goldGuideShowing = true
+            }
         } else {
             say(goldLine(gold))
         }
@@ -428,7 +440,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun say(text: String, greeting: Boolean = false) {
         showingGreeting = greeting
-        _state.update { it.copy(message = text) }
+        pages = emptyList()
+        afterPages = null
+        goldGuideShowing = false
+        _state.update { it.copy(message = text, dialogueContinues = false) }
+    }
+
+    private fun sayPages(list: List<String>, then: (() -> Unit)?) {
+        showingGreeting = false
+        goldGuideShowing = false
+        pages = list
+        page = 0
+        afterPages = then
+        showPage()
+    }
+
+    private fun showPage() {
+        _state.update { it.copy(message = pages[page], dialogueContinues = page < pages.lastIndex || afterPages != null) }
+    }
+
+    private fun advanceDialogue() {
+        if (pages.isEmpty()) return
+        if (page < pages.lastIndex) {
+            sfx(Sfx.BLIP)
+            page++
+            showPage()
+            return
+        }
+        afterPages?.invoke()
+    }
+
+    /** Kept to about 70 characters a page so each fits the dialogue box on small screens. */
+    private fun goldGuidePages(): List<String> = buildList {
+        add("Turn on notification access so GOLD can count them.")
+        add("Only the count is used. Nothing is read or kept.")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Android 13+ locks notification access for apps installed from a downloaded file.
+            add("Switch greyed out? Android locks it for apps from a file.")
+            add("Fix: App info > three dots > Allow restricted settings.")
+        }
+        add("Tap this box to open the settings.")
+    }
+
+    private fun openNotificationAccess() {
+        sfx(Sfx.SELECT)
+        say(greeting(), greeting = true)
+        send(Effect.OpenNotificationAccess)
     }
 
     private fun greeting(): String {

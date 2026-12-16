@@ -1,17 +1,20 @@
 package com.pocketquest.launcher.ui
 
 import android.graphics.Bitmap
-import androidx.compose.runtime.CompositionLocalProvider
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeUp
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
@@ -22,6 +25,7 @@ import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.ui.components.LocalIconLoader
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.home.HomeScreen
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,7 +35,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Renders the real home screen and menus with Robolectric's native graphics and saves
@@ -139,6 +142,41 @@ class ScreensTest {
         RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
         show(base)
         snap("12-short-screen")
+    }
+
+    @Test fun guidePageOnShortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        show(
+            base.copy(
+                hud = base.hud.copy(gold = null),
+                message = "Fix: App info > three dots > Allow restricted settings.",
+                dialogueContinues = true,
+            ),
+        )
+        rule.onNode(clickLabelled("Continue")).assertExists()
+        snap("13-guide-page-short-screen")
+    }
+
+    @Test fun longestGuidePagesFitOnShortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        show(base.copy(message = "Switch greyed out? Android locks it for apps from a file.", dialogueContinues = true))
+        snap("13b-guide-page-short-screen")
+    }
+
+    @Test fun guidePageNormalScreen() {
+        show(base.copy(hud = base.hud.copy(gold = null), message = "Switch greyed out? Android locks it for apps from a file.", dialogueContinues = true))
+        rule.onNodeWithText("Switch greyed out? Android locks it for apps from a file.").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.AdvanceDialogue), events)
+        snap("14-guide-page")
+    }
+
+    private fun clickLabelled(label: String) = SemanticsMatcher("click label is '$label'") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == label
+    }
+
+    @Test fun plainMessagesAreNotTappable() {
+        show(base)
+        rule.onNode(clickLabelled("Continue")).assertDoesNotExist()
     }
 
     // ---- Input reaches the right events ----
