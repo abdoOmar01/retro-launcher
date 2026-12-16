@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug builds install beside the release build; this tells them apart in the app list. -->
+    <string name="app_name">Pocket Quest (debug)</string>
+</resources>

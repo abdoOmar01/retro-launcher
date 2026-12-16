@@ -21,11 +21,13 @@ show up as **HP**, **XP** and **GOLD**.
 
 ## Install it on your phone
 
-1. Get the APK: open the repository's **Actions** tab, pick the latest green
-   **Android** run, and download **pocket-quest-debug-apk**. Or build it yourself
-   (below).
+1. Get the APK: a signed build from the repository's **Releases** page (see
+   [docs/RELEASING.md](docs/RELEASING.md) to make one), or the latest debug build from the
+   **Actions** tab (latest green **Android** run > **pocket-quest-debug-apk**). Or build it
+   yourself (below).
 2. Open the APK on the phone and allow installing from that source.
-3. Press Home. Android asks which home app to use: pick **Pocket Quest**.
+3. Press Home. Android asks which home app to use: pick **Pocket Quest** (debug builds are
+   called **Pocket Quest (debug)**).
    (Or open Pocket Quest, go to **CONFIG**, tap **SET AS HOME APP**.)
 
 To go back to your old launcher, pick it again under Android Settings > Apps > Default apps > Home app.
@@ -91,13 +93,18 @@ Needs JDK 17 or newer and the Android SDK (platform 36).
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # unit, screen and ViewModel tests
 ./gradlew lintDebug
+./gradlew assembleRelease        # R8-shrunk; signed when a release key is set up
 ```
+
+Debug builds install as **Pocket Quest (debug)**, beside the release build. Signing,
+version numbers and tagged releases on GitHub are in [docs/RELEASING.md](docs/RELEASING.md).
 
 The screen tests render every screen with Robolectric and save them to
 `app/build/screenshots/`.
 
 Versions are pinned to the Android Gradle plugin 8.13 line (Compose BOM 2025.12.01).
-Newer Compose releases need plugin 9.1 and compileSdk 37.
+Newer Compose releases need plugin 9.1 and compileSdk 37. R8 is pinned to 9.6.3 in the root
+`build.gradle.kts`, because the one bundled with plugin 8.13 can't read Kotlin 2.4 metadata.
 
 ## Project layout
 
@@ -114,5 +121,6 @@ app/src/main/java/com/pocketquest/launcher/
 app/src/test/              unit tests, Robolectric screen and ViewModel tests
 mockup/                    Phase 1 HTML mockup (open mockup/index.html)
 docs/DESIGN.md             design spec
+docs/RELEASING.md          release key, signed builds, tagged releases
 licenses/                  font licenses (SIL OFL)
 ```
