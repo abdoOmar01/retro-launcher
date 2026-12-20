@@ -36,6 +36,7 @@ import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -203,6 +204,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ) { it.copy(searchKeyboard = event.on) }
             is UiEvent.Cast -> cast(event.spell)
             is UiEvent.SetPalette -> changeSettings("Equipped ${event.palette.label} windows.") { it.copy(palette = event.palette) }
+            is UiEvent.SetSky -> changeSettings(
+                if (event.sky == Sky.TIME) "The sky now follows the time of day." else "Eternal night it is.",
+            ) { it.copy(sky = event.sky) }
             is UiEvent.SetCrt -> changeSettings("CRT filter ${onOff(event.on)}.") { it.copy(crt = event.on) }
             is UiEvent.SetSound -> changeSettings("Sound ${onOff(event.on)}.") { it.copy(sound = event.on) }
             is UiEvent.SetHaptics -> changeSettings("Haptics ${onOff(event.on)}.") { it.copy(haptics = event.on) }
@@ -303,7 +307,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             when (menu) {
                 Menu.ITEMS -> "Your bag holds ${_state.value.bagApps.size} items. Tap one to inspect, tap again to use."
                 Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
-                Menu.EQUIP -> "Change your gear: window color, CRT filter and icon style."
+                Menu.EQUIP -> "Change your gear: window color, sky, CRT filter and icon style."
                 Menu.STATUS -> "Your vital signs, read from the phone."
                 Menu.CONFIG -> "Adjust how this world behaves."
             },

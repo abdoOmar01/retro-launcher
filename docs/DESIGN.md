@@ -25,6 +25,19 @@ Window colors (EQUIP), each a top-to-bottom gradient:
 | EMBER | `#3A0C12` | `#A8302C` |
 | MOSS | `#0C2A16` | `#1F6A38` |
 | DUSK | `#1C0C3A` | `#5E34A0` |
+| SLATE | `#1A1E2C` | `#4A5470` |
+| ROSE | `#3A0C2A` | `#9C2E68` |
+
+Mist and white text reach 4.5:1 on every bottom color (checked by `PaletteTest`).
+
+Sky (EQUIP > SKY > TIME follows the clock; NIGHT keeps the night sky):
+
+| Phase | Hours | Sky top → mid → bottom | Extras |
+|---|---|---|---|
+| NIGHT | 20–4 | `#05061A` → `#0B1038` → `#1A2360` | stars twinkle, crescent moon |
+| DAWN | 5–7 | `#1A2360` → `#6A4A8C` → `#F0905A` | faint stars, low orange sun |
+| DAY | 8–16 | `#2C64D8` → `#5C9CF0` → `#A8D8F8` | gold sun, no stars |
+| DUSK | 17–19 | `#140C38` → `#5A2A6A` → `#E0603A` | some stars, low orange sun |
 
 **Window:** gradient fill, 2px white border, 6px radius, a 2px ink ring outside
 and inside the border, and a hard drop shadow offset 4px right and 6px down.

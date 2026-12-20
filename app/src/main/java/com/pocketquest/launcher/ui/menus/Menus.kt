@@ -71,6 +71,7 @@ import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -460,6 +461,11 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 }
             }
         }
+        ToggleRow(
+            "SKY",
+            if (settings.sky == Sky.TIME) "Follows the time of day" else "Always a starry night",
+            Sky.entries.map { it.label to (settings.sky == it) },
+        ) { i -> onEvent(UiEvent.SetSky(Sky.entries[i])) }
         ToggleRow("CRT FILTER", "Scanlines and vignette", listOf("ON" to settings.crt, "OFF" to !settings.crt)) { i ->
             onEvent(UiEvent.SetCrt(i == 0))
         }

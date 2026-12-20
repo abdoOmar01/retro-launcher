@@ -25,11 +25,13 @@ import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Skills
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.ui.components.LocalIconLoader
+import com.pocketquest.launcher.ui.components.LocalSkyHour
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.home.HomeScreen
 import java.io.File
@@ -56,9 +58,10 @@ class ScreensTest {
     private val events = mutableListOf<UiEvent>()
     private val base = Fixtures.home
 
-    private fun show(state: UiState) {
+    /** [hour] fixes the sky (23 is night) so screenshots don't depend on when tests run. */
+    private fun show(state: UiState, hour: Int = 23) {
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true) {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true, LocalSkyHour provides hour) {
                 HomeScreen(state, { events += it })
             }
         }
@@ -80,6 +83,22 @@ class ScreensTest {
         rule.onNodeWithText("Team sync").assertExists()
         rule.onNodeWithText("82%").assertExists()
         snap("01-home")
+    }
+
+    @Test fun homeByDay() {
+        show(base.copy(settings = base.settings.copy(palette = WindowPalette.SLATE)), hour = 12)
+        snap("24-home-day-slate")
+    }
+
+    @Test fun homeAtDusk() {
+        show(base.copy(settings = base.settings.copy(palette = WindowPalette.ROSE)), hour = 18)
+        snap("25-home-dusk-rose")
+    }
+
+    @Test fun skyNightIgnoresTheClock() {
+        show(base.copy(menu = Menu.EQUIP, settings = base.settings.copy(sky = Sky.NIGHT)), hour = 12)
+        rule.onNodeWithText("Always a starry night").performScrollTo().assertExists()
+        snap("26-equip-sky-night")
     }
 
     @Test fun homeBeforePermissions() {
@@ -223,7 +242,7 @@ class ScreensTest {
     private fun showLive(state: UiState) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons()) { HomeScreen(state, { events += it }) }
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyHour provides 23) { HomeScreen(state, { events += it }) }
         }
         rule.mainClock.advanceTimeByFrame()
     }

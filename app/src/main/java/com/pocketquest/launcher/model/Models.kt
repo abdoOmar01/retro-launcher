@@ -47,6 +47,29 @@ enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
     EMBER("EMBER", 0xFF3A0C12, 0xFFA8302C),
     MOSS("MOSS", 0xFF0C2A16, 0xFF1F6A38),
     DUSK("DUSK", 0xFF1C0C3A, 0xFF5E34A0),
+    SLATE("SLATE", 0xFF1A1E2C, 0xFF4A5470),
+    ROSE("ROSE", 0xFF3A0C2A, 0xFF9C2E68),
+}
+
+/** EQUIP > SKY: the scenery behind the windows. */
+enum class Sky(val label: String) {
+    /** Night, dawn, day or dusk, from the phone's clock. */
+    TIME("TIME"),
+    NIGHT("NIGHT"),
+}
+
+/** The four looks of the sky through the day. */
+enum class SkyPhase {
+    NIGHT, DAWN, DAY, DUSK;
+
+    companion object {
+        fun at(hour: Int): SkyPhase = when (hour) {
+            in 5..7 -> DAWN
+            in 8..16 -> DAY
+            in 17..19 -> DUSK
+            else -> NIGHT
+        }
+    }
 }
 
 enum class Spell(val title: String, val description: String) {
@@ -86,6 +109,7 @@ data class Settings(
     val motion: Motion = Motion.AUTO,
     /** Opening ITEMS puts the cursor in FIND ITEM and brings up the keyboard. */
     val searchKeyboard: Boolean = true,
+    val sky: Sky = Sky.TIME,
 ) {
     companion object {
         const val MIN_STEP_GOAL = 2_000
@@ -187,6 +211,7 @@ sealed interface UiEvent {
     data class Cast(val spell: Spell) : UiEvent
     data class SetPalette(val palette: WindowPalette) : UiEvent
     data class SetCrt(val on: Boolean) : UiEvent
+    data class SetSky(val sky: Sky) : UiEvent
     data class SetSound(val on: Boolean) : UiEvent
     data class SetHaptics(val on: Boolean) : UiEvent
     data class SetSingleTap(val on: Boolean) : UiEvent

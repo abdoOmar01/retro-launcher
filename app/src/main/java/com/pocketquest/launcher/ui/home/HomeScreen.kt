@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Sky
+import com.pocketquest.launcher.model.SkyPhase
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
@@ -68,6 +70,7 @@ import com.pocketquest.launcher.ui.components.SpriteImage
 import com.pocketquest.launcher.ui.components.Txt
 import com.pocketquest.launcher.ui.components.TypewriterText
 import com.pocketquest.launcher.ui.components.blinkPhase
+import com.pocketquest.launcher.ui.components.currentSkyPhase
 import com.pocketquest.launcher.ui.components.inset
 import com.pocketquest.launcher.ui.components.retroClick
 import com.pocketquest.launcher.ui.components.retroWindow
@@ -115,7 +118,7 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
         val covered = !landscape && (menuOpen || state.actionTarget != null)
         val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
 
-        SkyBackground()
+        SkyBackground(if (state.settings.sky == Sky.NIGHT) SkyPhase.NIGHT else currentSkyPhase())
         Column(
             Modifier
                 .fillMaxSize()

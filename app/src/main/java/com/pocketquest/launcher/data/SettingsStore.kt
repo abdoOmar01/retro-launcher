@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.Settings
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.WindowPalette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -30,6 +31,7 @@ class SettingsStore(private val context: Context) {
         val rotate = booleanPreferencesKey("rotate")
         val motion = stringPreferencesKey("motion")
         val searchKeyboard = booleanPreferencesKey("search_keyboard")
+        val sky = stringPreferencesKey("sky")
         val party = stringPreferencesKey("party")
         val hidden = stringPreferencesKey("hidden")
         val launches = stringPreferencesKey("launches")
@@ -62,6 +64,7 @@ class SettingsStore(private val context: Context) {
             rotate = this[Keys.rotate] ?: true,
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
             searchKeyboard = this[Keys.searchKeyboard] ?: true,
+            sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
         ),
         party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -82,6 +85,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.rotate] = next.rotate
             p[Keys.motion] = next.motion.name
             p[Keys.searchKeyboard] = next.searchKeyboard
+            p[Keys.sky] = next.sky.name
         }
     }
 
