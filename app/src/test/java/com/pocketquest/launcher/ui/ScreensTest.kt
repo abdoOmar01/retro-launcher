@@ -82,6 +82,8 @@ class ScreensTest {
         rule.onNodeWithText("MESSAGES").assertExists()
         rule.onNodeWithText("Team sync").assertExists()
         rule.onNodeWithText("82%").assertExists()
+        rule.onNodeWithContentDescription("Messages, level 57, 2 unread").assertExists()
+        rule.onNodeWithContentDescription("Phone, level 43").assertExists()
         snap("01-home")
     }
 

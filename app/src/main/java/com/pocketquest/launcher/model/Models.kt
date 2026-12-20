@@ -140,8 +140,13 @@ data class Hud(
     val steps: StepsState = StepsState.NeedsPermission,
     /** Unread notifications, or null while notification access is off. */
     val gold: Int? = null,
+    /** Unread notifications per app ("package#userSerial"). */
+    val goldByApp: Map<String, Int> = emptyMap(),
     val quest: QuestState = QuestState.NeedsPermission,
-)
+) {
+    /** Unread notifications from [app]'s package in its profile. */
+    fun goldFor(app: AppEntry): Int = goldByApp["${app.packageName}#${app.userSerial}"] ?: 0
+}
 
 data class LogEntry(val time: String, val appKey: String, val text: String)
 

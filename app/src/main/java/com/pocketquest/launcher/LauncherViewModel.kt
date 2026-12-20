@@ -124,6 +124,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (showingGreeting) say(greeting(), greeting = true)
             }
         }
+        viewModelScope.launch {
+            GoldCounter.byApp.collect { byApp -> _state.update { it.copy(hud = it.hud.copy(goldByApp = byApp)) } }
+        }
         viewModelScope.launch { torch.on.collect { on -> _state.update { it.copy(torchOn = on) } } }
         viewModelScope.launch {
             while (isActive) {
@@ -148,6 +151,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         } else {
             GoldCounter.count.value = null
+            GoldCounter.byApp.value = emptyMap()
         }
     }
 
@@ -271,7 +275,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         armedSlot = index
         sfx(Sfx.BLIP)
         _state.update { it.copy(partyCursor = index, actionTarget = null) }
-        say("${app.displayName}, LV ${app.level}. Tap again to use. Hold for more.")
+        val unread = s.hud.goldFor(app)
+        val letters = when (unread) {
+            0 -> ""
+            1 -> " 1 letter awaits."
+            else -> " $unread letters await."
+        }
+        say("${app.displayName}, LV ${app.level}.$letters Tap again to use. Hold for more.")
     }
 
     private fun tapItem(app: AppEntry) {

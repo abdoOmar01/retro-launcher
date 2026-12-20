@@ -266,6 +266,7 @@ private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                 app = app,
                 selected = selected,
                 pixelIcons = state.settings.pixelIcons,
+                unread = app?.let { state.hud.goldFor(it) } ?: 0,
                 compact = compact,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 onTap = { onEvent(UiEvent.TapParty(slot)) },
@@ -280,16 +281,22 @@ private fun PartyRow(
     app: AppEntry?,
     selected: Boolean,
     pixelIcons: Boolean,
+    unread: Int,
     compact: Boolean,
     modifier: Modifier,
     onTap: () -> Unit,
     onHold: (() -> Unit)?,
 ) {
+    val unreadText = when (unread) {
+        0 -> ""
+        1 -> ", 1 unread"
+        else -> ", $unread unread"
+    }
     Box(
         modifier
             .background(if (selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
             .retroClick(app?.let { "Select ${it.label}" } ?: "Empty slot", onLongClick = onHold, onClick = onTap)
-            .semantics { contentDescription = app?.let { "${it.label}, level ${it.level}" } ?: "Empty party slot" },
+            .semantics { contentDescription = app?.let { "${it.label}, level ${it.level}$unreadText" } ?: "Empty party slot" },
     ) {
         if (selected) PixelHand(Modifier.align(Alignment.CenterStart))
         Row(
@@ -297,14 +304,18 @@ private fun PartyRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier
-                    .size(if (compact) 40.dp else 52.dp)
-                    .background(Retro.Ink, RoundedCornerShape(3.dp))
-                    .border(2.dp, Retro.Steel, RoundedCornerShape(3.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (app != null) AppIcon(app, pixelIcons, if (compact) 34.dp else 44.dp)
+            // The badge sits outside the portrait's frame, which would otherwise draw over it.
+            Box {
+                Box(
+                    Modifier
+                        .size(if (compact) 40.dp else 52.dp)
+                        .background(Retro.Ink, RoundedCornerShape(3.dp))
+                        .border(2.dp, Retro.Steel, RoundedCornerShape(3.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (app != null) AppIcon(app, pixelIcons, if (compact) 34.dp else 44.dp)
+                }
+                if (unread > 0) UnreadBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp)) {
                 if (app == null) {
@@ -324,6 +335,23 @@ private fun PartyRow(
                 }
             }
         }
+    }
+}
+
+/** A gold tag on a party portrait: how many unread notifications that app has. */
+@Composable
+private fun UnreadBadge(count: Int, modifier: Modifier) {
+    Box(
+        modifier
+            .heightIn(min = 18.dp)
+            .widthIn(min = 18.dp)
+            .background(Retro.Gold, RoundedCornerShape(3.dp))
+            .border(2.dp, Retro.Ink, RoundedCornerShape(3.dp))
+            .padding(horizontal = 3.dp)
+            .clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Txt(if (count > 9) "9+" else count.toString(), Retro.label(7.sp, Retro.Ink), maxLines = 1)
     }
 }
 

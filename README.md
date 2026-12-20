@@ -72,7 +72,8 @@ Play Store.
 ### Privacy
 
 Nothing leaves the phone; the app has no internet permission. GOLD uses notification access
-only to count unread notifications, never to read them. The calendar is read only for the next
+only to count unread notifications (in total, and per app for the badges on party members),
+never to read them. The calendar is read only for the next
 event's title and time.
 
 ### Known limits
