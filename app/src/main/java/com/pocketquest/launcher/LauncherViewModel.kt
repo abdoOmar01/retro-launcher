@@ -194,6 +194,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             UiEvent.Back -> back()
             is UiEvent.Act -> act(event.action, event.app)
             is UiEvent.Query -> _state.update { it.copy(query = event.text, itemCursor = null) }
+            UiEvent.UseTopResult -> useTopResult()
+            is UiEvent.SetSearchKeyboard -> changeSettings(
+                if (event.on) "ITEMS now opens ready to type." else "ITEMS now opens on the list.",
+            ) { it.copy(searchKeyboard = event.on) }
             is UiEvent.Cast -> cast(event.spell)
             is UiEvent.SetPalette -> changeSettings("Equipped ${event.palette.label} windows.") { it.copy(palette = event.palette) }
             is UiEvent.SetCrt -> changeSettings("CRT filter ${onOff(event.on)}.") { it.copy(crt = event.on) }
@@ -273,6 +277,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(itemCursor = app.key) }
         val used = if (app.launches == 1) "Used once." else if (app.launches > 1) "Used ${app.launches} times." else "Never used."
         say("${app.displayName}, LV ${app.level}. $used Tap again to use.")
+    }
+
+    private fun useTopResult() {
+        val s = _state.value
+        if (s.query.isBlank()) return
+        val top = s.filteredApps.firstOrNull()
+        if (top == null) {
+            sfx(Sfx.CANCEL)
+            say("No item by that name.")
+            return
+        }
+        launch(top)
     }
 
     private fun openMenu(menu: Menu) {

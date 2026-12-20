@@ -78,6 +78,8 @@ data class Settings(
     /** Turn the home screen with the phone (when Android's auto-rotate is on), or keep it upright. */
     val rotate: Boolean = true,
     val motion: Motion = Motion.AUTO,
+    /** Opening ITEMS puts the cursor in FIND ITEM and brings up the keyboard. */
+    val searchKeyboard: Boolean = true,
 ) {
     companion object {
         const val MIN_STEP_GOAL = 2_000
@@ -147,7 +149,7 @@ data class UiState(
     val filteredApps: List<AppEntry>
         get() {
             val q = query.trim()
-            return if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }
+            return if (q.isEmpty()) apps else Search.rank(apps, q)
         }
 }
 
@@ -159,6 +161,10 @@ sealed interface UiEvent {
     data object Back : UiEvent
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
+
+    /** The keyboard's Go key in FIND ITEM: use the best match. */
+    data object UseTopResult : UiEvent
+    data class SetSearchKeyboard(val on: Boolean) : UiEvent
     data class Cast(val spell: Spell) : UiEvent
     data class SetPalette(val palette: WindowPalette) : UiEvent
     data class SetCrt(val on: Boolean) : UiEvent

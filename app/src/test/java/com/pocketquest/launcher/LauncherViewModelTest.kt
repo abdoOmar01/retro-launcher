@@ -219,4 +219,17 @@ class LauncherViewModelTest {
         vm.waitFor("effects") { effects.size == 3 }
         assertEquals(listOf(Effect.OpenClock, Effect.OpenBattery, Effect.ExpandNotifications), effects)
     }
+
+    @Test fun `the Go key uses the best match, or says there is none`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.ITEMS))
+        val opened = vm.state.value.message
+        vm.onEvent(UiEvent.UseTopResult) // nothing typed: nothing happens
+        assertEquals(opened, vm.state.value.message)
+        vm.onEvent(UiEvent.Query("zzz"))
+        vm.onEvent(UiEvent.UseTopResult)
+        assertEquals("No item by that name.", vm.state.value.message)
+        assertNull(vm.state.value.launching)
+    }
 }

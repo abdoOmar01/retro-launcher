@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -107,6 +108,8 @@ class ScreensTest {
         rule.onNodeWithText("Music").assertDoesNotExist()
         rule.onNodeWithContentDescription("Jump to C").assertDoesNotExist() // no A–Z strip while searching
         snap("04-items-search")
+        rule.onNodeWithContentDescription("Find item").performImeAction()
+        assertEquals(listOf<UiEvent>(UiEvent.UseTopResult), events)
     }
 
     @Test fun letterStripJumps() {

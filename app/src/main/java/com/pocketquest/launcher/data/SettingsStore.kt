@@ -29,6 +29,7 @@ class SettingsStore(private val context: Context) {
         val stepGoal = intPreferencesKey("step_goal")
         val rotate = booleanPreferencesKey("rotate")
         val motion = stringPreferencesKey("motion")
+        val searchKeyboard = booleanPreferencesKey("search_keyboard")
         val party = stringPreferencesKey("party")
         val launches = stringPreferencesKey("launches")
         val log = stringPreferencesKey("log")
@@ -57,6 +58,7 @@ class SettingsStore(private val context: Context) {
             stepGoal = this[Keys.stepGoal] ?: 8000,
             rotate = this[Keys.rotate] ?: true,
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
+            searchKeyboard = this[Keys.searchKeyboard] ?: true,
         ),
         party = this[Keys.party]?.split('\n')?.filter { it.isNotBlank() },
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -75,6 +77,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.stepGoal] = next.stepGoal
             p[Keys.rotate] = next.rotate
             p[Keys.motion] = next.motion.name
+            p[Keys.searchKeyboard] = next.searchKeyboard
         }
     }
 

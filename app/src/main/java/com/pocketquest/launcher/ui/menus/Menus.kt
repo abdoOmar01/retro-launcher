@@ -26,8 +26,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,12 +38,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +55,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,6 +116,11 @@ fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
 
 @Composable
 private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
+    val search = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    if (state.settings.searchKeyboard) {
+        LaunchedEffect(Unit) { search.requestFocus() }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("FIND ITEM", Retro.label(9.sp, Retro.Mist))
         Box(
@@ -125,7 +139,13 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 singleLine = true,
                 textStyle = Retro.body(22.sp),
                 cursorBrush = SolidColor(Retro.Gold),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Find item" },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { onEvent(UiEvent.UseTopResult) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(search).semantics { contentDescription = "Find item" },
             )
         }
     }
@@ -136,6 +156,10 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         }
     } else {
         val grid = rememberLazyGridState()
+        // Scrolling the bag means the player is browsing: put the keyboard away.
+        LaunchedEffect(grid) {
+            snapshotFlow { grid.isScrollInProgress }.collect { if (it) focus.clearFocus() }
+        }
         val scope = rememberCoroutineScope()
         val letters = remember(apps) { Alphabet.index(apps) }
         val current by remember(apps) { derivedStateOf { apps.getOrNull(grid.firstVisibleItemIndex)?.let { Alphabet.letterOf(it.label) } } }
@@ -503,6 +527,9 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             if (s.motion == Motion.AUTO) "Follows Android: ${if (state.reduceMotion) "less" else "full"}" else "Typing, blinking, wipes",
             Motion.entries.map { it.label to (s.motion == it) },
         ) { onEvent(UiEvent.SetMotion(Motion.entries[it])) }
+        ToggleRow("SEARCH", "When ITEMS opens", listOf("KEYS" to s.searchKeyboard, "LIST" to !s.searchKeyboard)) {
+            onEvent(UiEvent.SetSearchKeyboard(it == 0))
+        }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
         StepperRow(
             label = "STEP GOAL",
