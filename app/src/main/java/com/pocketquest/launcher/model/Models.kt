@@ -110,8 +110,15 @@ data class Settings(
     /** Opening ITEMS puts the cursor in FIND ITEM and brings up the keyboard. */
     val searchKeyboard: Boolean = true,
     val sky: Sky = Sky.TIME,
+    /** Party members on the home screen: one of [PARTY_SIZES]. */
+    val partySize: Int = 4,
 ) {
     companion object {
+        val PARTY_SIZES = listOf(4, 6, 8)
+
+        /** The allowed party size nearest to [size]. */
+        fun clampPartySize(size: Int): Int = PARTY_SIZES.minBy { kotlin.math.abs(it - size) }
+
         const val MIN_STEP_GOAL = 2_000
         const val MAX_STEP_GOAL = 20_000
         const val STEP_GOAL_STEP = 1_000
@@ -222,6 +229,7 @@ sealed interface UiEvent {
     data class SetSingleTap(val on: Boolean) : UiEvent
     data class SetPixelIcons(val on: Boolean) : UiEvent
     data class SetRotate(val on: Boolean) : UiEvent
+    data class SetPartySize(val size: Int) : UiEvent
     data class SetMotion(val motion: Motion) : UiEvent
 
     /** The XP goal; the ViewModel keeps it between [Settings.MIN_STEP_GOAL] and [Settings.MAX_STEP_GOAL]. */

@@ -103,6 +103,48 @@ class ScreensTest {
         snap("26-equip-sky-night")
     }
 
+    private val eight = base.copy(party = Fixtures.apps.take(8), settings = base.settings.copy(partySize = 8))
+    private val six = base.copy(party = Fixtures.apps.take(5), settings = base.settings.copy(partySize = 6))
+
+    @Test fun partyOfSix() {
+        show(six)
+        rule.onNodeWithText("MUSIC").assertIsDisplayed()
+        rule.onNodeWithText("EMPTY").assertIsDisplayed()
+        snap("27-party-six")
+    }
+
+    @Test fun partyOfEight() {
+        show(eight)
+        rule.onNodeWithText("CALENDAR").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Mail, level 19, 1 unread").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Maps, level 14").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapParty(6)), events)
+        snap("28-party-eight")
+    }
+
+    @Test fun partyOfEightOnShortScreenWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(eight)
+        rule.onNodeWithText("CALENDAR").assertIsDisplayed()
+        snap("29-party-eight-short-large-text")
+    }
+
+    @Test fun partyOfEightLandscapeSmall() {
+        RuntimeEnvironment.setQualifiers("w700dp-h300dp-land-xhdpi")
+        show(eight)
+        rule.onNodeWithText("CALENDAR").assertIsDisplayed()
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        snap("30-party-eight-landscape-small")
+    }
+
+    @Test fun partyOfSixLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(six)
+        rule.onNodeWithText("MUSIC").assertIsDisplayed()
+        snap("31-party-six-landscape")
+    }
+
     @Test fun homeBeforePermissions() {
         show(
             base.copy(

@@ -32,6 +32,7 @@ class SettingsStore(private val context: Context) {
         val motion = stringPreferencesKey("motion")
         val searchKeyboard = booleanPreferencesKey("search_keyboard")
         val sky = stringPreferencesKey("sky")
+        val partySize = intPreferencesKey("party_size")
         val party = stringPreferencesKey("party")
         val hidden = stringPreferencesKey("hidden")
         val launches = stringPreferencesKey("launches")
@@ -42,7 +43,10 @@ class SettingsStore(private val context: Context) {
 
     data class Snapshot(
         val settings: Settings,
-        /** null until the player has a saved party; then the saved app keys in order. */
+        /**
+         * null until the player has a saved party; then the saved app keys in order. It can
+         * hold more than the party size shows, so shrinking the party drops nobody.
+         */
         val party: List<String>?,
         val launches: Map<String, Int>,
         val log: List<LogEntry>,
@@ -65,6 +69,7 @@ class SettingsStore(private val context: Context) {
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
             searchKeyboard = this[Keys.searchKeyboard] ?: true,
             sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
+            partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
         ),
         party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -86,6 +91,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.motion] = next.motion.name
             p[Keys.searchKeyboard] = next.searchKeyboard
             p[Keys.sky] = next.sky.name
+            p[Keys.partySize] = next.partySize
         }
     }
 

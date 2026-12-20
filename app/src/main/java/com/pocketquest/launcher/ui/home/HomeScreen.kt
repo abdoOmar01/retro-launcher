@@ -252,6 +252,19 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
 
 @Composable
 private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier, compact: Boolean = false) {
+    val size = state.settings.partySize
+    // Four members get full rows. Six fit as short rows standing up; on its side, and with
+    // eight, the party becomes two columns of small tiles.
+    val tiles = size == 8 || (size == 6 && compact)
+    val slots = (0 until size).map { slot ->
+        val app = state.party.getOrNull(slot)
+        PartySlot(
+            slot = slot,
+            app = app,
+            selected = state.menu == null && state.partyCursor == slot,
+            unread = app?.let { state.hud.goldFor(it) } ?: 0,
+        )
+    }
     Column(
         modifier
             .retroWindow(state.settings.palette)
@@ -259,19 +272,108 @@ private fun PartyWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
             .semantics { contentDescription = "Party" },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        for (slot in 0 until 4) {
-            val app = state.party.getOrNull(slot)
-            val selected = state.menu == null && state.partyCursor == slot
-            PartyRow(
-                app = app,
-                selected = selected,
-                pixelIcons = state.settings.pixelIcons,
-                unread = app?.let { state.hud.goldFor(it) } ?: 0,
-                compact = compact,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                onTap = { onEvent(UiEvent.TapParty(slot)) },
-                onHold = app?.let { { onEvent(UiEvent.LongPress(it)) } },
-            )
+        if (tiles) {
+            slots.chunked(2).forEach { pair ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    pair.forEach { p ->
+                        PartyTile(
+                            p, state.settings.pixelIcons, Modifier.weight(1f).fillMaxHeight(),
+                            onTap = { onEvent(UiEvent.TapParty(p.slot)) },
+                            onHold = p.app?.let { { onEvent(UiEvent.LongPress(it)) } },
+                        )
+                    }
+                }
+            }
+        } else {
+            slots.forEach { p ->
+                PartyRow(
+                    app = p.app,
+                    selected = p.selected,
+                    pixelIcons = state.settings.pixelIcons,
+                    unread = p.unread,
+                    compact = compact || size > 4,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    onTap = { onEvent(UiEvent.TapParty(p.slot)) },
+                    onHold = p.app?.let { { onEvent(UiEvent.LongPress(it)) } },
+                )
+            }
+        }
+    }
+}
+
+private class PartySlot(val slot: Int, val app: AppEntry?, val selected: Boolean, val unread: Int)
+
+private fun partyDescription(app: AppEntry?, unread: Int): String {
+    if (app == null) return "Empty party slot"
+    val letters = when (unread) {
+        0 -> ""
+        1 -> ", 1 unread"
+        else -> ", $unread unread"
+    }
+    return "${app.label}, level ${app.level}$letters"
+}
+
+/** A party member's portrait in a frame, with the unread badge on its corner. */
+@Composable
+private fun Portrait(app: AppEntry?, pixelIcons: Boolean, unread: Int, frame: Dp, icon: Dp = frame - 6.dp, selected: Boolean = false) {
+    // The badge sits outside the portrait's frame, which would otherwise draw over it.
+    Box {
+        Box(
+            Modifier
+                .size(frame)
+                .background(Retro.Ink, RoundedCornerShape(3.dp))
+                .border(2.dp, if (selected) Retro.Gold else Retro.Steel, RoundedCornerShape(3.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (app != null) AppIcon(app, pixelIcons, icon)
+        }
+        if (unread > 0) UnreadBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp))
+    }
+}
+
+/**
+ * A small party slot for six or eight members: portrait, name, level and bar side by side.
+ * The selected tile is lit and framed in gold instead of getting the pointing hand.
+ */
+@Composable
+private fun PartyTile(p: PartySlot, pixelIcons: Boolean, modifier: Modifier, onTap: () -> Unit, onHold: (() -> Unit)?) {
+    val app = p.app
+    BoxWithConstraints(
+        modifier
+            .background(if (p.selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
+            .retroClick(app?.let { "Select ${it.label}" } ?: "Empty slot", onLongClick = onHold, onClick = onTap)
+            .semantics { contentDescription = partyDescription(app, p.unread) }
+            .padding(start = 8.dp, end = 4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val fontScale = LocalDensity.current.fontScale
+        val sideFrame = (maxHeight - 8.dp).coerceIn(28.dp, 44.dp)
+        // Too narrow for name and level beside the portrait (small phones, large text):
+        // stack them under it instead.
+        if (maxWidth - sideFrame - 20.dp < 64.dp * fontScale) {
+            val frame = (maxHeight - 48.dp * fontScale).coerceIn(28.dp, 44.dp)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Portrait(app, pixelIcons, p.unread, frame, selected = p.selected)
+                if (app == null) {
+                    Txt("EMPTY", Retro.label(8.sp, Retro.Mist), maxLines = 1)
+                } else {
+                    Txt(app.displayName, Retro.label(8.sp, if (p.selected) Retro.Gold else Retro.White), maxLines = 1, shrinkToFit = true)
+                    Txt("LV ${app.level}", Retro.body(17.sp, Retro.Mist), maxLines = 1)
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Portrait(app, pixelIcons, p.unread, sideFrame, selected = p.selected)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (app == null) {
+                        Txt("EMPTY", Retro.label(9.sp, Retro.Mist), maxLines = 1)
+                    } else {
+                        Txt(app.displayName, Retro.label(9.sp, if (p.selected) Retro.Gold else Retro.White), maxLines = 1, shrinkToFit = true)
+                        Txt("LV ${app.level}", Retro.body(17.sp, Retro.Mist), maxLines = 1)
+                        PixelBar(app.expPercent / 100f, Retro.Green, Modifier.fillMaxWidth(), height = 5.dp)
+                    }
+                }
+            }
         }
     }
 }
@@ -287,16 +389,11 @@ private fun PartyRow(
     onTap: () -> Unit,
     onHold: (() -> Unit)?,
 ) {
-    val unreadText = when (unread) {
-        0 -> ""
-        1 -> ", 1 unread"
-        else -> ", $unread unread"
-    }
     Box(
         modifier
             .background(if (selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
             .retroClick(app?.let { "Select ${it.label}" } ?: "Empty slot", onLongClick = onHold, onClick = onTap)
-            .semantics { contentDescription = app?.let { "${it.label}, level ${it.level}$unreadText" } ?: "Empty party slot" },
+            .semantics { contentDescription = partyDescription(app, unread) },
     ) {
         if (selected) PixelHand(Modifier.align(Alignment.CenterStart))
         Row(
@@ -304,19 +401,7 @@ private fun PartyRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // The badge sits outside the portrait's frame, which would otherwise draw over it.
-            Box {
-                Box(
-                    Modifier
-                        .size(if (compact) 40.dp else 52.dp)
-                        .background(Retro.Ink, RoundedCornerShape(3.dp))
-                        .border(2.dp, Retro.Steel, RoundedCornerShape(3.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (app != null) AppIcon(app, pixelIcons, if (compact) 34.dp else 44.dp)
-                }
-                if (unread > 0) UnreadBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp))
-            }
+            Portrait(app, pixelIcons, unread, if (compact) 40.dp else 52.dp, icon = if (compact) 34.dp else 44.dp)
             Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp)) {
                 if (app == null) {
                     Txt("EMPTY", Retro.label(11.sp, Retro.Mist))

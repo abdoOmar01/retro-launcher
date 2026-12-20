@@ -249,4 +249,15 @@ class LauncherViewModelTest {
         assertTrue(again.state.value.hidden.isEmpty())
         newVm().waitFor("unhidden") { !it.loading && it.hidden.isEmpty() }
     }
+
+    @Test fun `the party size snaps to 4, 6 or 8 and is saved`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.SetPartySize(7))
+        assertEquals(6, vm.state.value.settings.partySize)
+        vm.onEvent(UiEvent.SetPartySize(100))
+        assertEquals(8, vm.state.value.settings.partySize)
+        assertEquals("Your party now has room for 8.", vm.state.value.message)
+        newVm().waitFor("saved party size") { it.settings.partySize == 8 }
+    }
 }

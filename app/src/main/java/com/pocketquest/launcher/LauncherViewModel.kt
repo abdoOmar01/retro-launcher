@@ -78,6 +78,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _effects = Channel<Effect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    /** Every saved party key, including members past the current party size. */
+    private var savedParty: List<String> = emptyList()
+
     /** Party slot that was tapped once and will launch on the next tap. */
     private var armedSlot = -1
     private var showingGreeting = true
@@ -97,12 +100,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val list = raw.map { it.copy(launches = snap.launches[it.key] ?: 0) }
                 val byKey = list.associateBy { it.key }
                 val partyKeys = snap.party ?: withContext(Dispatchers.IO) { apps.defaultParty(list) }.also { store.saveParty(it) }
+                savedParty = partyKeys
                 val partyBefore = _state.value.party.map { it.key }
                 _state.update { s ->
                     s.copy(
                         loading = false,
                         apps = list,
-                        party = partyKeys.mapNotNull { byKey[it] },
+                        party = partyKeys.mapNotNull { byKey[it] }.take(snap.settings.partySize),
                         settings = snap.settings,
                         log = snap.log,
                         hidden = snap.hidden,
@@ -227,6 +231,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     Motion.LESS -> "Less motion: text appears at once, nothing blinks."
                 },
             ) { it.copy(motion = event.motion) }
+            is UiEvent.SetPartySize -> {
+                val size = Settings.clampPartySize(event.size)
+                changeSettings("Your party now has room for $size.") { it.copy(partySize = size) }
+            }
             is UiEvent.SetRotate -> changeSettings(
                 if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
             ) { it.copy(rotate = event.on) }
@@ -349,8 +357,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ItemAction.EQUIP -> equip(app)
             ItemAction.REMOVE -> {
                 sfx(Sfx.CANCEL)
-                val keys = s.party.map { it.key } - app.key
-                viewModelScope.launch { store.saveParty(keys) }
+                savePartyKeys(savedParty - app.key)
                 say("${app.displayName} left the party.")
             }
             ItemAction.INFO -> {
@@ -374,6 +381,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 send(Effect.Uninstall(app))
             }
         }
+    }
+
+    private fun savePartyKeys(keys: List<String>) {
+        savedParty = keys
+        viewModelScope.launch { store.saveParty(keys) }
     }
 
     private fun saveHidden(keys: Set<String>) {
@@ -401,7 +413,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         sfx(Sfx.CAST, haptic = true)
         val keys = party.map { it.key }.toMutableList()
         val replaced: AppEntry?
-        if (keys.size < AppRepository.PARTY_SIZE) {
+        if (keys.size < _state.value.settings.partySize) {
             keys += app.key
             replaced = null
         } else {
@@ -409,7 +421,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             replaced = party[slot]
             keys[slot] = app.key
         }
-        viewModelScope.launch { store.saveParty(keys) }
+        // Members past the party size stay saved, after the ones on screen.
+        savePartyKeys(keys + savedParty.filter { it !in keys && it != replaced?.key })
         say(
             if (replaced == null) "${app.displayName} joined the party!"
             else "${app.displayName} joined the party! ${replaced.displayName} went back to the bag.",

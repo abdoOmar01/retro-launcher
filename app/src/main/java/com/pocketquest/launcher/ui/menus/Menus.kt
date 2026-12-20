@@ -472,9 +472,9 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         ToggleRow("ICON STYLE", "How app icons are drawn", listOf("PIXEL" to settings.pixelIcons, "ORIG" to !settings.pixelIcons)) { i ->
             onEvent(UiEvent.SetPixelIcons(i == 0))
         }
-        if (state.party.isNotEmpty()) {
+        state.party.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.party.forEach { app ->
+                row.forEach { app ->
                     Box(Modifier.size(44.dp).inset(), contentAlignment = Alignment.Center) {
                         AppIcon(app, settings.pixelIcons, 36.dp)
                     }
@@ -554,6 +554,9 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         ) { onEvent(UiEvent.SetMotion(Motion.entries[it])) }
         ToggleRow("SEARCH", "When ITEMS opens", listOf("KEYS" to s.searchKeyboard, "LIST" to !s.searchKeyboard)) {
             onEvent(UiEvent.SetSearchKeyboard(it == 0))
+        }
+        ToggleRow("PARTY", "Members on the home screen", Settings.PARTY_SIZES.map { "$it" to (s.partySize == it) }) {
+            onEvent(UiEvent.SetPartySize(Settings.PARTY_SIZES[it]))
         }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
         StepperRow(
