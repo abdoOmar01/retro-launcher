@@ -3,7 +3,10 @@ package com.pocketquest.launcher
 import android.app.Application
 import android.content.pm.LauncherApps
 import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
+import com.pocketquest.launcher.data.SettingsStore
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
@@ -40,10 +43,14 @@ import org.robolectric.shadows.ShadowLauncherApps
 @Config(sdk = [35])
 class LauncherViewModelTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val vms = mutableListOf<LauncherViewModel>()
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    private fun newVm() = LauncherViewModel(app).also { vms += it }
+    /** Holds this test's ViewModels so [tearDown] can clear them, as Android would. */
+    private val owner = ViewModelStore()
+    private var made = 0
+
+    private fun newVm(): LauncherViewModel =
+        ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory.getInstance(app))["vm${made++}", LauncherViewModel::class.java]
 
     /** Runs the main looper until [check] holds, letting DataStore's background work land. */
     private fun LauncherViewModel.waitFor(what: String, check: (UiState) -> Boolean): UiState {
@@ -55,8 +62,25 @@ class LauncherViewModelTest {
         throw AssertionError("Timed out waiting for $what; state was ${state.value}")
     }
 
+    /**
+     * Lets every save land before the test ends. DataStore runs a save's edit on the caller's
+     * thread (the main thread here), and Robolectric drops whatever is still queued on the main
+     * thread when a test ends. A save waiting for it would never finish, and the DataStore,
+     * one for the whole test run, would hold every later test's saves behind it.
+     */
     @After fun tearDown() {
         scope.cancel()
+        // DataStore saves in order, so once this background save lands, every earlier one has.
+        val last = CoroutineScope(Dispatchers.IO).launch { SettingsStore(app).update { it } }
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!last.isCompleted) {
+            check(System.nanoTime() < deadline) { "Saves were still pending after 10 seconds" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        // Stop this test's ViewModels so they don't keep working during later tests.
+        owner.clear()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test fun `starts loaded, greets the player and asks before using sensors`() {
