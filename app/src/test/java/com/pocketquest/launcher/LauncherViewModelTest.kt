@@ -9,6 +9,7 @@ import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
@@ -190,5 +191,32 @@ class LauncherViewModelTest {
         assertEquals(2, vm.state.value.partyCursor)
         assertTrue(vm.state.value.message.contains("EQUIP"))
         assertNull(vm.state.value.launching)
+    }
+
+    @Test fun `the step goal moves in thousands, stays in range and is saved`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.SetStepGoal(10_400))
+        assertEquals(10_000, vm.state.value.settings.stepGoal)
+        assertTrue(vm.state.value.message, vm.state.value.message.startsWith("Daily goal set to 10"))
+        vm.onEvent(UiEvent.SetStepGoal(500))
+        assertEquals(Settings.MIN_STEP_GOAL, vm.state.value.settings.stepGoal)
+        vm.onEvent(UiEvent.SetStepGoal(99_000))
+        assertEquals(Settings.MAX_STEP_GOAL, vm.state.value.settings.stepGoal)
+
+        newVm().waitFor("saved goal") { it.settings.stepGoal == Settings.MAX_STEP_GOAL }
+    }
+
+    @Test fun `TIME, HP and a swipe down open the clock, battery page and shade`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.TapTime)
+        vm.onEvent(UiEvent.TapHp)
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("battery page"))
+        vm.onEvent(UiEvent.SwipeDown)
+        vm.waitFor("effects") { effects.size == 3 }
+        assertEquals(listOf(Effect.OpenClock, Effect.OpenBattery, Effect.ExpandNotifications), effects)
     }
 }

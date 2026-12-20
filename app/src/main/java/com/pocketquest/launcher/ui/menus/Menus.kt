@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.Alphabet
@@ -57,6 +58,7 @@ import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
@@ -438,7 +440,9 @@ private fun ColumnScope.StatusMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     val hud = state.hud
     val numbers = NumberFormat.getIntegerInstance()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("HP", hud.batteryPercent?.let { "$it%" } ?: "--", if (hud.charging) "Charging" else "Battery", Modifier.weight(1f))
+        StatCard("HP", hud.batteryPercent?.let { "$it%" } ?: "--", if (hud.charging) "Charging" else "Battery", Modifier.weight(1f)) {
+            onEvent(UiEvent.TapHp)
+        }
         val (xp, xpSub) = when (val s = hud.steps) {
             is StepsState.Count -> numbers.format(s.steps) to "of ${numbers.format(state.settings.stepGoal)} steps"
             StepsState.NeedsPermission -> "OFF" to "Tap to track steps"
@@ -500,8 +504,43 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             Motion.entries.map { it.label to (s.motion == it) },
         ) { onEvent(UiEvent.SetMotion(Motion.entries[it])) }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
+        StepperRow(
+            label = "STEP GOAL",
+            hint = "XP for a full bar",
+            value = NumberFormat.getIntegerInstance().format(s.stepGoal),
+            canDown = s.stepGoal > Settings.MIN_STEP_GOAL,
+            canUp = s.stepGoal < Settings.MAX_STEP_GOAL,
+            onDown = { onEvent(UiEvent.SetStepGoal(s.stepGoal - Settings.STEP_GOAL_STEP)) },
+            onUp = { onEvent(UiEvent.SetStepGoal(s.stepGoal + Settings.STEP_GOAL_STEP)) },
+        )
         RetroButton("SET AS HOME APP", Modifier.fillMaxWidth().height(52.dp), filled = true, size = 10.sp) { onEvent(UiEvent.SetAsHome) }
         Txt("Fonts: Press Start 2P and VT323, SIL Open Font License.", Retro.body(18.sp, Retro.Mist))
+    }
+}
+
+/** A setting with a value and - / + buttons, such as the step goal. */
+@Composable
+private fun StepperRow(
+    label: String,
+    hint: String,
+    value: String,
+    canDown: Boolean,
+    canUp: Boolean,
+    onDown: () -> Unit,
+    onUp: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).inset().padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt(label, Retro.label(10.sp))
+            Txt(hint, Retro.body(18.sp, Retro.Mist))
+        }
+        RetroButton("-", Modifier.widthIn(min = 44.dp), enabled = canDown, description = "Lower $label") { onDown() }
+        Txt(value, Retro.label(10.sp, Retro.Gold), Modifier.widthIn(min = 56.dp), maxLines = 1, align = TextAlign.Center)
+        RetroButton("+", Modifier.widthIn(min = 44.dp), enabled = canUp, description = "Raise $label") { onUp() }
     }
 }
 

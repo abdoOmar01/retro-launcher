@@ -124,7 +124,12 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                     var total = 0f
                     detectVerticalDragGestures(
                         onDragStart = { total = 0f },
-                        onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenMenu(Menu.ITEMS)) },
+                        onDragEnd = {
+                            when {
+                                total < -swipe -> onEvent(UiEvent.OpenMenu(Menu.ITEMS))
+                                total > swipe -> onEvent(UiEvent.SwipeDown)
+                            }
+                        },
                     ) { _, dy -> total += dy }
                 }
                 .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
@@ -173,7 +178,7 @@ private fun ColumnScope.PortraitHome(state: UiState, onEvent: (UiEvent) -> Unit,
         Column(Modifier.width(128.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CommandWindow(state.menu, palette, m.commandRow, onEvent)
             GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
-            TimeWindow(palette, Modifier.weight(1f))
+            TimeWindow(palette, Modifier.weight(1f)) { onEvent(UiEvent.TapTime) }
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -233,7 +238,7 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
                     GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
                 }
                 Column(Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TimeWindow(palette, Modifier)
+                    TimeWindow(palette, Modifier) { onEvent(UiEvent.TapTime) }
                     HudWindow(state, onEvent)
                     QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
                 }
@@ -369,7 +374,7 @@ private fun GoldWindow(gold: Int?, palette: WindowPalette, onTap: () -> Unit) {
 }
 
 @Composable
-private fun TimeWindow(palette: WindowPalette, modifier: Modifier) {
+private fun TimeWindow(palette: WindowPalette, modifier: Modifier, onTap: () -> Unit) {
     val context = LocalContext.current
     val still = LocalStillFrame.current
     val now by produceState(Date()) {
@@ -385,6 +390,7 @@ private fun TimeWindow(palette: WindowPalette, modifier: Modifier) {
         modifier
             .fillMaxWidth()
             .retroWindow(palette)
+            .retroClick("Open the clock", onClick = onTap)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -416,6 +422,7 @@ private fun HudWindow(state: UiState, onEvent: (UiEvent) -> Unit) {
             color = if (battery != null && battery < 20) Retro.Red else Retro.Green,
             value = battery?.let { "$it%" } ?: "--",
             description = battery?.let { "Battery $it percent${if (hud.charging) ", charging" else ""}" } ?: "Battery unknown",
+            onTap = { onEvent(UiEvent.TapHp) },
         )
         val goal = state.settings.stepGoal
         when (val steps = hud.steps) {

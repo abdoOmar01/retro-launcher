@@ -261,6 +261,8 @@ fun RetroButton(
     enabled: Boolean = true,
     size: androidx.compose.ui.unit.TextUnit = 9.sp,
     filled: Boolean = false,
+    /** What TalkBack says; the text itself unless that is only a symbol. */
+    description: String = text,
     onClick: () -> Unit,
 ) {
     val frame = when {
@@ -275,7 +277,7 @@ fun RetroButton(
             .alpha(if (enabled) 1f else 0.4f)
             .background(if (filled) Retro.Gold else Retro.Ink, RoundedCornerShape(4.dp))
             .border(2.dp, frame, RoundedCornerShape(4.dp))
-            .retroClick(text, enabled = enabled, onClick = onClick)
+            .retroClick(description, enabled = enabled, onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

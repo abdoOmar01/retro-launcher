@@ -41,6 +41,7 @@ import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.pixel.IconRepository
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -214,9 +215,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.SetRotate -> changeSettings(
                 if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
             ) { it.copy(rotate = event.on) }
+            is UiEvent.SetStepGoal -> {
+                val goal = Settings.clampStepGoal(event.goal)
+                changeSettings("Daily goal set to ${NumberFormat.getIntegerInstance().format(goal)} steps.") { it.copy(stepGoal = goal) }
+            }
             UiEvent.TapQuest -> tapQuest()
             UiEvent.TapGold -> tapGold()
             UiEvent.TapSteps -> tapSteps()
+            UiEvent.TapTime -> {
+                sfx(Sfx.SELECT)
+                say("To the clock tower! Alarms and timers await.")
+                send(Effect.OpenClock)
+            }
+            UiEvent.TapHp -> tapHp()
+            UiEvent.SwipeDown -> {
+                sfx(Sfx.BLIP)
+                send(Effect.ExpandNotifications)
+            }
             UiEvent.AdvanceDialogue -> advanceDialogue()
             is UiEvent.UseSkill -> useSkill(event.skill)
             is UiEvent.Jump -> sfx(Sfx.BLIP, haptic = true)
@@ -407,9 +422,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val s = _state.value
                 val steps = (s.hud.steps as StepsState.Count).steps
                 val left = (s.settings.stepGoal - steps).coerceAtLeast(0)
-                say(if (left == 0) "Daily goal reached! A fine adventure." else "$left steps to today's goal of ${s.settings.stepGoal}.")
+                val n = NumberFormat.getIntegerInstance()
+                say(if (left == 0) "Daily goal reached! A fine adventure." else "${n.format(left)} steps to today's goal of ${n.format(s.settings.stepGoal)}.")
             }
         }
+    }
+
+    private fun tapHp() {
+        sfx(Sfx.SELECT)
+        val hud = _state.value.hud
+        val hp = hud.batteryPercent
+        say(
+            when {
+                hp == null -> "Your HP is a mystery. Opening the battery page."
+                hud.charging -> "HP $hp% and resting at the inn. Opening the battery page."
+                hp < 20 -> "HP $hp%! Find a charger soon. Opening the battery page."
+                else -> "HP $hp%. Opening the battery page."
+            },
+        )
+        send(Effect.OpenBattery)
     }
 
     private fun useSkill(skill: AppShortcut) {

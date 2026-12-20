@@ -78,7 +78,17 @@ data class Settings(
     /** Turn the home screen with the phone (when Android's auto-rotate is on), or keep it upright. */
     val rotate: Boolean = true,
     val motion: Motion = Motion.AUTO,
-)
+) {
+    companion object {
+        const val MIN_STEP_GOAL = 2_000
+        const val MAX_STEP_GOAL = 20_000
+        const val STEP_GOAL_STEP = 1_000
+
+        /** Rounds to the nearest 1,000 and keeps the goal in range. */
+        fun clampStepGoal(goal: Int): Int =
+            (((goal + STEP_GOAL_STEP / 2) / STEP_GOAL_STEP) * STEP_GOAL_STEP).coerceIn(MIN_STEP_GOAL, MAX_STEP_GOAL)
+    }
+}
 
 sealed interface StepsState {
     data class Count(val steps: Int) : StepsState
@@ -158,9 +168,17 @@ sealed interface UiEvent {
     data class SetPixelIcons(val on: Boolean) : UiEvent
     data class SetRotate(val on: Boolean) : UiEvent
     data class SetMotion(val motion: Motion) : UiEvent
+
+    /** The XP goal; the ViewModel keeps it between [Settings.MIN_STEP_GOAL] and [Settings.MAX_STEP_GOAL]. */
+    data class SetStepGoal(val goal: Int) : UiEvent
     data object TapQuest : UiEvent
     data object TapGold : UiEvent
     data object TapSteps : UiEvent
+    data object TapTime : UiEvent
+    data object TapHp : UiEvent
+
+    /** A swipe down on the home screen: pull down Android's notification shade. */
+    data object SwipeDown : UiEvent
     data object SetAsHome : UiEvent
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
@@ -180,4 +198,7 @@ sealed interface Effect {
     data object OpenNotificationAccess : Effect
     data object OpenHomeSettings : Effect
     data class OpenQuest(val eventId: Long?) : Effect
+    data object OpenClock : Effect
+    data object OpenBattery : Effect
+    data object ExpandNotifications : Effect
 }
