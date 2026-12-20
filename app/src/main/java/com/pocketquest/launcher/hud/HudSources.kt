@@ -87,6 +87,12 @@ fun notificationAccessEnabled(context: Context): Boolean {
 /** Latest unread count from [GoldListenerService]; null until it connects. */
 object GoldCounter {
     val count = MutableStateFlow<Int?>(null)
+
+    /** The same count per app, keyed by [appKeyFor]; empty while access is off. */
+    val byApp = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** Notifications are matched to apps by package and profile, not by activity. */
+    fun appKeyFor(packageName: String, userSerial: Long) = "$packageName#$userSerial"
 }
 
 /** QUEST: the next timed calendar event in the coming 24 hours. */

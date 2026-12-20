@@ -179,6 +179,7 @@ class AppRepository(private val context: Context) {
     fun componentOf(app: AppEntry) = ComponentName(app.packageName, app.className)
 
     companion object {
+        /** The starting party's size; CONFIG > PARTY can make room for more. */
         const val PARTY_SIZE = 4
 
         /** As many shortcuts per app as most launchers show. */

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.Settings
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.WindowPalette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -29,7 +30,12 @@ class SettingsStore(private val context: Context) {
         val stepGoal = intPreferencesKey("step_goal")
         val rotate = booleanPreferencesKey("rotate")
         val motion = stringPreferencesKey("motion")
+        val searchKeyboard = booleanPreferencesKey("search_keyboard")
+        val sky = stringPreferencesKey("sky")
+        val partySize = intPreferencesKey("party_size")
+        val doubleTapLock = booleanPreferencesKey("double_tap_lock")
         val party = stringPreferencesKey("party")
+        val hidden = stringPreferencesKey("hidden")
         val launches = stringPreferencesKey("launches")
         val log = stringPreferencesKey("log")
         val stepBaseline = intPreferencesKey("step_baseline")
@@ -38,10 +44,15 @@ class SettingsStore(private val context: Context) {
 
     data class Snapshot(
         val settings: Settings,
-        /** null until the player has a saved party; then the saved app keys in order. */
+        /**
+         * null until the player has a saved party; then the saved app keys in order. It can
+         * hold more than the party size shows, so shrinking the party drops nobody.
+         */
         val party: List<String>?,
         val launches: Map<String, Int>,
         val log: List<LogEntry>,
+        /** Keys of apps kept out of ITEMS. */
+        val hidden: Set<String> = emptySet(),
     )
 
     val snapshots: Flow<Snapshot> = context.dataStore.data.map { p -> p.toSnapshot() }
@@ -57,10 +68,15 @@ class SettingsStore(private val context: Context) {
             stepGoal = this[Keys.stepGoal] ?: 8000,
             rotate = this[Keys.rotate] ?: true,
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
+            searchKeyboard = this[Keys.searchKeyboard] ?: true,
+            sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
+            partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
+            doubleTapLock = this[Keys.doubleTapLock] ?: false,
         ),
-        party = this[Keys.party]?.split('\n')?.filter { it.isNotBlank() },
+        party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
         log = decodeLog(this[Keys.log].orEmpty()),
+        hidden = decodeKeys(this[Keys.hidden].orEmpty()).toSet(),
     )
 
     suspend fun update(transform: (Settings) -> Settings) {
@@ -75,11 +91,19 @@ class SettingsStore(private val context: Context) {
             p[Keys.stepGoal] = next.stepGoal
             p[Keys.rotate] = next.rotate
             p[Keys.motion] = next.motion.name
+            p[Keys.searchKeyboard] = next.searchKeyboard
+            p[Keys.sky] = next.sky.name
+            p[Keys.partySize] = next.partySize
+            p[Keys.doubleTapLock] = next.doubleTapLock
         }
     }
 
     suspend fun saveParty(keys: List<String>) {
-        context.dataStore.edit { it[Keys.party] = keys.joinToString("\n") }
+        context.dataStore.edit { it[Keys.party] = encodeKeys(keys) }
+    }
+
+    suspend fun saveHidden(keys: Set<String>) {
+        context.dataStore.edit { it[Keys.hidden] = encodeKeys(keys.sorted()) }
     }
 
     /** Counts a launch and adds a line to the adventure log (newest first, last [LOG_SIZE] kept). */
@@ -116,6 +140,10 @@ class SettingsStore(private val context: Context) {
 
     companion object {
         const val LOG_SIZE = 6
+
+        fun encodeKeys(keys: List<String>): String = keys.joinToString("\n")
+
+        fun decodeKeys(text: String): List<String> = text.split('\n').filter { it.isNotBlank() }
 
         fun encodeCounts(counts: Map<String, Int>): String =
             counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }

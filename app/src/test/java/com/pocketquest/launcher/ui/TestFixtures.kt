@@ -51,6 +51,7 @@ object Fixtures {
             batteryPercent = 82,
             steps = StepsState.Count(4210),
             gold = 3,
+            goldByApp = mapOf("com.example.messages#0" to 2, "com.example.mail#0" to 1),
             quest = QuestState.Next("Team sync", at(16), 1),
         ),
         message = "Good afternoon, hero! 3 letters await you.",

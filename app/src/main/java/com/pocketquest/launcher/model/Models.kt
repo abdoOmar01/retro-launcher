@@ -47,6 +47,29 @@ enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
     EMBER("EMBER", 0xFF3A0C12, 0xFFA8302C),
     MOSS("MOSS", 0xFF0C2A16, 0xFF1F6A38),
     DUSK("DUSK", 0xFF1C0C3A, 0xFF5E34A0),
+    SLATE("SLATE", 0xFF1A1E2C, 0xFF4A5470),
+    ROSE("ROSE", 0xFF3A0C2A, 0xFF9C2E68),
+}
+
+/** EQUIP > SKY: the scenery behind the windows. */
+enum class Sky(val label: String) {
+    /** Night, dawn, day or dusk, from the phone's clock. */
+    TIME("TIME"),
+    NIGHT("NIGHT"),
+}
+
+/** The four looks of the sky through the day. */
+enum class SkyPhase {
+    NIGHT, DAWN, DAY, DUSK;
+
+    companion object {
+        fun at(hour: Int): SkyPhase = when (hour) {
+            in 5..7 -> DAWN
+            in 8..16 -> DAY
+            in 17..19 -> DUSK
+            else -> NIGHT
+        }
+    }
 }
 
 enum class Spell(val title: String, val description: String) {
@@ -57,7 +80,13 @@ enum class Spell(val title: String, val description: String) {
     SUMMON("SUMMON", "Open the dialer"),
 }
 
-enum class ItemAction(val title: String) { USE("USE"), EQUIP("EQUIP"), REMOVE("REMOVE"), INFO("INFO"), DROP("DROP") }
+enum class ItemAction(val title: String) {
+    USE("USE"), EQUIP("EQUIP"), REMOVE("REMOVE"), INFO("INFO"), DROP("DROP"),
+
+    /** Keep an app out of ITEMS; it stays installed. */
+    HIDE("HIDE"),
+    UNHIDE("SHOW"),
+}
 
 /** How much moves on screen: typing text, blinking, bobbing and the launch wipe. */
 enum class Motion(val label: String) {
@@ -78,7 +107,29 @@ data class Settings(
     /** Turn the home screen with the phone (when Android's auto-rotate is on), or keep it upright. */
     val rotate: Boolean = true,
     val motion: Motion = Motion.AUTO,
-)
+    /** Opening ITEMS puts the cursor in FIND ITEM and brings up the keyboard. */
+    val searchKeyboard: Boolean = true,
+    val sky: Sky = Sky.TIME,
+    /** Party members on the home screen: one of [PARTY_SIZES]. */
+    val partySize: Int = 4,
+    /** A double tap on the home screen's sky locks the phone (needs the lock service). */
+    val doubleTapLock: Boolean = false,
+) {
+    companion object {
+        val PARTY_SIZES = listOf(4, 6, 8)
+
+        /** The allowed party size nearest to [size]. */
+        fun clampPartySize(size: Int): Int = PARTY_SIZES.minBy { kotlin.math.abs(it - size) }
+
+        const val MIN_STEP_GOAL = 2_000
+        const val MAX_STEP_GOAL = 20_000
+        const val STEP_GOAL_STEP = 1_000
+
+        /** Rounds to the nearest 1,000 and keeps the goal in range. */
+        fun clampStepGoal(goal: Int): Int =
+            (((goal + STEP_GOAL_STEP / 2) / STEP_GOAL_STEP) * STEP_GOAL_STEP).coerceIn(MIN_STEP_GOAL, MAX_STEP_GOAL)
+    }
+}
 
 sealed interface StepsState {
     data class Count(val steps: Int) : StepsState
@@ -98,8 +149,13 @@ data class Hud(
     val steps: StepsState = StepsState.NeedsPermission,
     /** Unread notifications, or null while notification access is off. */
     val gold: Int? = null,
+    /** Unread notifications per app ("package#userSerial"). */
+    val goldByApp: Map<String, Int> = emptyMap(),
     val quest: QuestState = QuestState.NeedsPermission,
-)
+) {
+    /** Unread notifications from [app]'s package in its profile. */
+    fun goldFor(app: AppEntry): Int = goldByApp["${app.packageName}#${app.userSerial}"] ?: 0
+}
 
 data class LogEntry(val time: String, val appKey: String, val text: String)
 
@@ -120,6 +176,10 @@ data class UiState(
     /** The guide has more to say: tapping the dialogue box shows the next page or finishes. */
     val dialogueContinues: Boolean = false,
     val log: List<LogEntry> = emptyList(),
+    /** Keys of apps kept out of ITEMS. */
+    val hidden: Set<String> = emptySet(),
+    /** ITEMS lists hidden apps too (dimmed). */
+    val showHidden: Boolean = false,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     val skills: Skills = Skills.Loading,
@@ -134,10 +194,18 @@ data class UiState(
             Motion.LESS -> true
         }
 
+    /** The apps ITEMS lists: hidden ones only while [showHidden] is on. */
+    val bagApps: List<AppEntry>
+        get() = if (showHidden || hidden.isEmpty()) apps else apps.filter { it.key !in hidden }
+
+    /** How many installed apps are hidden. */
+    val hiddenCount: Int
+        get() = if (hidden.isEmpty()) 0 else apps.count { it.key in hidden }
+
     val filteredApps: List<AppEntry>
         get() {
             val q = query.trim()
-            return if (q.isEmpty()) apps else apps.filter { it.label.contains(q, ignoreCase = true) }
+            return if (q.isEmpty()) bagApps else Search.rank(bagApps, q)
         }
 }
 
@@ -149,18 +217,37 @@ sealed interface UiEvent {
     data object Back : UiEvent
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
+    data object ToggleShowHidden : UiEvent
+
+    /** The keyboard's Go key in FIND ITEM: use the best match. */
+    data object UseTopResult : UiEvent
+    data class SetSearchKeyboard(val on: Boolean) : UiEvent
     data class Cast(val spell: Spell) : UiEvent
     data class SetPalette(val palette: WindowPalette) : UiEvent
     data class SetCrt(val on: Boolean) : UiEvent
+    data class SetSky(val sky: Sky) : UiEvent
     data class SetSound(val on: Boolean) : UiEvent
     data class SetHaptics(val on: Boolean) : UiEvent
     data class SetSingleTap(val on: Boolean) : UiEvent
     data class SetPixelIcons(val on: Boolean) : UiEvent
     data class SetRotate(val on: Boolean) : UiEvent
+    data class SetPartySize(val size: Int) : UiEvent
+    data class SetDoubleTapLock(val on: Boolean) : UiEvent
+
+    /** A double tap on the home screen, away from any window. */
+    data object DoubleTapHome : UiEvent
     data class SetMotion(val motion: Motion) : UiEvent
+
+    /** The XP goal; the ViewModel keeps it between [Settings.MIN_STEP_GOAL] and [Settings.MAX_STEP_GOAL]. */
+    data class SetStepGoal(val goal: Int) : UiEvent
     data object TapQuest : UiEvent
     data object TapGold : UiEvent
     data object TapSteps : UiEvent
+    data object TapTime : UiEvent
+    data object TapHp : UiEvent
+
+    /** A swipe down on the home screen: pull down Android's notification shade. */
+    data object SwipeDown : UiEvent
     data object SetAsHome : UiEvent
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
@@ -180,4 +267,9 @@ sealed interface Effect {
     data object OpenNotificationAccess : Effect
     data object OpenHomeSettings : Effect
     data class OpenQuest(val eventId: Long?) : Effect
+    data object OpenClock : Effect
+    data object OpenBattery : Effect
+    data object ExpandNotifications : Effect
+    data object LockScreen : Effect
+    data object OpenAccessibilitySettings : Effect
 }

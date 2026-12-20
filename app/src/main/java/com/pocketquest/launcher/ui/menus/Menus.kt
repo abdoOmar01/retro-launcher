@@ -26,8 +26,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,12 +38,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +56,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.Alphabet
@@ -57,7 +69,9 @@ import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -105,6 +119,11 @@ fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
 
 @Composable
 private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
+    val search = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    if (state.settings.searchKeyboard) {
+        LaunchedEffect(Unit) { search.requestFocus() }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("FIND ITEM", Retro.label(9.sp, Retro.Mist))
         Box(
@@ -123,8 +142,23 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 singleLine = true,
                 textStyle = Retro.body(22.sp),
                 cursorBrush = SolidColor(Retro.Gold),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Find item" },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { onEvent(UiEvent.UseTopResult) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(search).semantics { contentDescription = "Find item" },
             )
+        }
+        val hiddenCount = state.hiddenCount
+        if (hiddenCount > 0 || state.showHidden) {
+            RetroButton(
+                "HID $hiddenCount",
+                selected = state.showHidden,
+                size = 8.sp,
+                description = if (state.showHidden) "Stop showing hidden items" else "Show $hiddenCount hidden items",
+            ) { onEvent(UiEvent.ToggleShowHidden) }
         }
     }
     val apps = state.filteredApps
@@ -134,6 +168,10 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         }
     } else {
         val grid = rememberLazyGridState()
+        // Scrolling the bag means the player is browsing: put the keyboard away.
+        LaunchedEffect(grid) {
+            snapshotFlow { grid.isScrollInProgress }.collect { if (it) focus.clearFocus() }
+        }
         val scope = rememberCoroutineScope()
         val letters = remember(apps) { Alphabet.index(apps) }
         val current by remember(apps) { derivedStateOf { apps.getOrNull(grid.firstVisibleItemIndex)?.let { Alphabet.letterOf(it.label) } } }
@@ -150,7 +188,7 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(apps, key = { it.key }) { app ->
-                        ItemRow(app, state.itemCursor == app.key, state.settings.pixelIcons, onEvent)
+                        ItemRow(app, state.itemCursor == app.key, state.settings.pixelIcons, app.key in state.hidden, onEvent)
                     }
                 }
                 // While searching the list is short already, so the strip steps aside.
@@ -182,18 +220,19 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
 }
 
 @Composable
-private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, onEvent: (UiEvent) -> Unit) {
+private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, hidden: Boolean, onEvent: (UiEvent) -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .background(if (selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
-            .retroClick("Select ${app.label}", onLongClick = { onEvent(UiEvent.LongPress(app)) }) { onEvent(UiEvent.TapItem(app)) },
+            .retroClick("Select ${app.label}", onLongClick = { onEvent(UiEvent.LongPress(app)) }) { onEvent(UiEvent.TapItem(app)) }
+            .then(if (hidden) Modifier.semantics { stateDescription = "Hidden" } else Modifier),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (selected) PixelHand()
         Row(
-            Modifier.padding(start = 26.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.padding(start = 26.dp, top = 4.dp, bottom = 4.dp).alpha(if (hidden) 0.5f else 1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -265,13 +304,20 @@ private fun LetterStrip(
     }
 }
 
-/** USE / EQUIP or REMOVE / INFO / DROP for one app. Disabled while nothing is picked. */
+/** USE / EQUIP or REMOVE / HIDE or SHOW / INFO / DROP for one app. Disabled while nothing is picked. */
 @Composable
 private fun ActionButtons(app: AppEntry?, state: UiState, onEvent: (UiEvent) -> Unit) {
     val inParty = app != null && state.party.any { it.key == app.key }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(ItemAction.USE, if (inParty) ItemAction.REMOVE else ItemAction.EQUIP, ItemAction.INFO, ItemAction.DROP).forEach { action ->
-            RetroButton(action.title, Modifier.weight(1f), enabled = app != null, size = 8.sp) {
+    val hidden = app != null && app.key in state.hidden
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(
+            ItemAction.USE,
+            if (inParty) ItemAction.REMOVE else ItemAction.EQUIP,
+            if (hidden) ItemAction.UNHIDE else ItemAction.HIDE,
+            ItemAction.INFO,
+            ItemAction.DROP,
+        ).forEach { action ->
+            RetroButton(action.title, Modifier.weight(1f), enabled = app != null, size = 8.sp, padding = 2.dp) {
                 onEvent(UiEvent.Act(action, app))
             }
         }
@@ -415,15 +461,20 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 }
             }
         }
+        ToggleRow(
+            "SKY",
+            if (settings.sky == Sky.TIME) "Follows the time of day" else "Always a starry night",
+            Sky.entries.map { it.label to (settings.sky == it) },
+        ) { i -> onEvent(UiEvent.SetSky(Sky.entries[i])) }
         ToggleRow("CRT FILTER", "Scanlines and vignette", listOf("ON" to settings.crt, "OFF" to !settings.crt)) { i ->
             onEvent(UiEvent.SetCrt(i == 0))
         }
         ToggleRow("ICON STYLE", "How app icons are drawn", listOf("PIXEL" to settings.pixelIcons, "ORIG" to !settings.pixelIcons)) { i ->
             onEvent(UiEvent.SetPixelIcons(i == 0))
         }
-        if (state.party.isNotEmpty()) {
+        state.party.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.party.forEach { app ->
+                row.forEach { app ->
                     Box(Modifier.size(44.dp).inset(), contentAlignment = Alignment.Center) {
                         AppIcon(app, settings.pixelIcons, 36.dp)
                     }
@@ -438,7 +489,9 @@ private fun ColumnScope.StatusMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     val hud = state.hud
     val numbers = NumberFormat.getIntegerInstance()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("HP", hud.batteryPercent?.let { "$it%" } ?: "--", if (hud.charging) "Charging" else "Battery", Modifier.weight(1f))
+        StatCard("HP", hud.batteryPercent?.let { "$it%" } ?: "--", if (hud.charging) "Charging" else "Battery", Modifier.weight(1f)) {
+            onEvent(UiEvent.TapHp)
+        }
         val (xp, xpSub) = when (val s = hud.steps) {
             is StepsState.Count -> numbers.format(s.steps) to "of ${numbers.format(state.settings.stepGoal)} steps"
             StepsState.NeedsPermission -> "OFF" to "Tap to track steps"
@@ -499,9 +552,53 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             if (s.motion == Motion.AUTO) "Follows Android: ${if (state.reduceMotion) "less" else "full"}" else "Typing, blinking, wipes",
             Motion.entries.map { it.label to (s.motion == it) },
         ) { onEvent(UiEvent.SetMotion(Motion.entries[it])) }
+        ToggleRow("SEARCH", "When ITEMS opens", listOf("KEYS" to s.searchKeyboard, "LIST" to !s.searchKeyboard)) {
+            onEvent(UiEvent.SetSearchKeyboard(it == 0))
+        }
+        ToggleRow("PARTY", "Members on the home screen", Settings.PARTY_SIZES.map { "$it" to (s.partySize == it) }) {
+            onEvent(UiEvent.SetPartySize(Settings.PARTY_SIZES[it]))
+        }
+        ToggleRow("DOUBLE TAP", "Double tap the sky", listOf("LOCK" to s.doubleTapLock, "OFF" to !s.doubleTapLock)) {
+            onEvent(UiEvent.SetDoubleTapLock(it == 0))
+        }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
+        StepperRow(
+            label = "STEP GOAL",
+            hint = "XP for a full bar",
+            value = NumberFormat.getIntegerInstance().format(s.stepGoal),
+            canDown = s.stepGoal > Settings.MIN_STEP_GOAL,
+            canUp = s.stepGoal < Settings.MAX_STEP_GOAL,
+            onDown = { onEvent(UiEvent.SetStepGoal(s.stepGoal - Settings.STEP_GOAL_STEP)) },
+            onUp = { onEvent(UiEvent.SetStepGoal(s.stepGoal + Settings.STEP_GOAL_STEP)) },
+        )
         RetroButton("SET AS HOME APP", Modifier.fillMaxWidth().height(52.dp), filled = true, size = 10.sp) { onEvent(UiEvent.SetAsHome) }
         Txt("Fonts: Press Start 2P and VT323, SIL Open Font License.", Retro.body(18.sp, Retro.Mist))
+    }
+}
+
+/** A setting with a value and - / + buttons, such as the step goal. */
+@Composable
+private fun StepperRow(
+    label: String,
+    hint: String,
+    value: String,
+    canDown: Boolean,
+    canUp: Boolean,
+    onDown: () -> Unit,
+    onUp: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).inset().padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt(label, Retro.label(10.sp))
+            Txt(hint, Retro.body(18.sp, Retro.Mist))
+        }
+        RetroButton("-", Modifier.widthIn(min = 44.dp), enabled = canDown, description = "Lower $label") { onDown() }
+        Txt(value, Retro.label(10.sp, Retro.Gold), Modifier.widthIn(min = 56.dp), maxLines = 1, align = TextAlign.Center)
+        RetroButton("+", Modifier.widthIn(min = 44.dp), enabled = canUp, description = "Raise $label") { onUp() }
     }
 }
 

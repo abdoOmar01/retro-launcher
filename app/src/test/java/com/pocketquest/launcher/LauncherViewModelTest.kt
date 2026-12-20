@@ -3,12 +3,18 @@ package com.pocketquest.launcher
 import android.app.Application
 import android.content.pm.LauncherApps
 import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
+import com.pocketquest.launcher.data.SettingsStore
+import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
@@ -37,10 +43,14 @@ import org.robolectric.shadows.ShadowLauncherApps
 @Config(sdk = [35])
 class LauncherViewModelTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val vms = mutableListOf<LauncherViewModel>()
     private val scope = CoroutineScope(Dispatchers.Main)
 
-    private fun newVm() = LauncherViewModel(app).also { vms += it }
+    /** Holds this test's ViewModels so [tearDown] can clear them, as Android would. */
+    private val owner = ViewModelStore()
+    private var made = 0
+
+    private fun newVm(): LauncherViewModel =
+        ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory.getInstance(app))["vm${made++}", LauncherViewModel::class.java]
 
     /** Runs the main looper until [check] holds, letting DataStore's background work land. */
     private fun LauncherViewModel.waitFor(what: String, check: (UiState) -> Boolean): UiState {
@@ -52,8 +62,25 @@ class LauncherViewModelTest {
         throw AssertionError("Timed out waiting for $what; state was ${state.value}")
     }
 
+    /**
+     * Lets every save land before the test ends. DataStore runs a save's edit on the caller's
+     * thread (the main thread here), and Robolectric drops whatever is still queued on the main
+     * thread when a test ends. A save waiting for it would never finish, and the DataStore,
+     * one for the whole test run, would hold every later test's saves behind it.
+     */
     @After fun tearDown() {
         scope.cancel()
+        // DataStore saves in order, so once this background save lands, every earlier one has.
+        val last = CoroutineScope(Dispatchers.IO).launch { SettingsStore(app).update { it } }
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!last.isCompleted) {
+            check(System.nanoTime() < deadline) { "Saves were still pending after 10 seconds" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        // Stop this test's ViewModels so they don't keep working during later tests.
+        owner.clear()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test fun `starts loaded, greets the player and asks before using sensors`() {
@@ -190,5 +217,114 @@ class LauncherViewModelTest {
         assertEquals(2, vm.state.value.partyCursor)
         assertTrue(vm.state.value.message.contains("EQUIP"))
         assertNull(vm.state.value.launching)
+    }
+
+    @Test fun `the step goal moves in thousands, stays in range and is saved`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.SetStepGoal(10_400))
+        assertEquals(10_000, vm.state.value.settings.stepGoal)
+        assertTrue(vm.state.value.message, vm.state.value.message.startsWith("Daily goal set to 10"))
+        vm.onEvent(UiEvent.SetStepGoal(500))
+        assertEquals(Settings.MIN_STEP_GOAL, vm.state.value.settings.stepGoal)
+        vm.onEvent(UiEvent.SetStepGoal(99_000))
+        assertEquals(Settings.MAX_STEP_GOAL, vm.state.value.settings.stepGoal)
+
+        newVm().waitFor("saved goal") { it.settings.stepGoal == Settings.MAX_STEP_GOAL }
+    }
+
+    @Test fun `TIME, HP and a swipe down open the clock, battery page and shade`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.TapTime)
+        vm.onEvent(UiEvent.TapHp)
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("battery page"))
+        vm.onEvent(UiEvent.SwipeDown)
+        vm.waitFor("effects") { effects.size == 3 }
+        assertEquals(listOf(Effect.OpenClock, Effect.OpenBattery, Effect.ExpandNotifications), effects)
+    }
+
+    @Test fun `the Go key uses the best match, or says there is none`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.ITEMS))
+        val opened = vm.state.value.message
+        vm.onEvent(UiEvent.UseTopResult) // nothing typed: nothing happens
+        assertEquals(opened, vm.state.value.message)
+        vm.onEvent(UiEvent.Query("zzz"))
+        vm.onEvent(UiEvent.UseTopResult)
+        assertEquals("No item by that name.", vm.state.value.message)
+        assertNull(vm.state.value.launching)
+    }
+
+    @Test fun `hiding an app is saved, and SHOW brings it back`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val maps = AppEntry("com.example.maps/Main#0", "Maps", "com.example.maps", "Main", 0)
+        vm.onEvent(UiEvent.Act(ItemAction.HIDE, maps))
+        assertEquals(setOf(maps.key), vm.state.value.hidden)
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("stay installed"))
+
+        val again = newVm()
+        again.waitFor("saved hidden apps") { it.hidden == setOf(maps.key) }
+        again.onEvent(UiEvent.Act(ItemAction.UNHIDE, maps))
+        assertTrue(again.state.value.hidden.isEmpty())
+        newVm().waitFor("unhidden") { !it.loading && it.hidden.isEmpty() }
+    }
+
+    @Test fun `the party size snaps to 4, 6 or 8 and is saved`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.SetPartySize(7))
+        assertEquals(6, vm.state.value.settings.partySize)
+        vm.onEvent(UiEvent.SetPartySize(100))
+        assertEquals(8, vm.state.value.settings.partySize)
+        assertEquals("Your party now has room for 8.", vm.state.value.message)
+        newVm().waitFor("saved party size") { it.settings.partySize == 8 }
+    }
+
+    @Test fun `double tap to lock explains the accessibility switch, then opens it`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+
+        vm.onEvent(UiEvent.DoubleTapHome) // off: nothing happens
+        vm.onEvent(UiEvent.SetDoubleTapLock(true))
+        assertTrue(vm.state.value.settings.doubleTapLock)
+        val seen = mutableListOf(vm.state.value.message)
+        while (seen.last() != "Tap this box to open the settings.") {
+            assertTrue(vm.state.value.dialogueContinues)
+            vm.onEvent(UiEvent.AdvanceDialogue)
+            seen += vm.state.value.message
+            assertTrue("guide never ended: $seen", seen.size < 10)
+        }
+        assertTrue(seen.toString(), seen.any { it.contains("Allow restricted settings") })
+        seen.forEach { assertTrue("too long for a small screen: $it", it.length <= 58) }
+        vm.onEvent(UiEvent.AdvanceDialogue)
+        vm.waitFor("settings opened") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.OpenAccessibilitySettings), effects)
+    }
+
+    @Test fun `with the lock service on, a double tap locks the phone`() {
+        android.provider.Settings.Secure.putString(
+            app.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            android.content.ComponentName(app, com.pocketquest.launcher.hud.LockService::class.java).flattenToString(),
+        )
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.SetDoubleTapLock(true))
+        assertFalse(vm.state.value.dialogueContinues) // no guide needed
+        vm.onEvent(UiEvent.OpenMenu(Menu.STATUS))
+        vm.onEvent(UiEvent.DoubleTapHome) // ignored while a menu is open
+        vm.onEvent(UiEvent.Back)
+        vm.onEvent(UiEvent.DoubleTapHome)
+        vm.waitFor("lock") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.LockScreen), effects)
     }
 }

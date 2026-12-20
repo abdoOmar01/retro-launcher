@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,10 +33,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.SkyPhase
 import com.pocketquest.launcher.ui.theme.Retro
+import java.util.Calendar
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 private class Star(val x: Float, val y: Float, val big: Boolean, val alpha: Float, val group: Int)
 
@@ -40,19 +47,61 @@ private val stars: List<Star> = Random(7).let { r ->
     List(60) { Star(r.nextFloat(), r.nextFloat() * 0.85f, r.nextFloat() > 0.8f, 0.4f + r.nextFloat() * 0.6f, r.nextInt(3)) }
 }
 
-/** Night sky with twinkling stars and two ridges of pixel mountains. */
+/** Colors of one [SkyPhase]: the sky gradient, the two mountain ridges and how bright the stars are. */
+private class SkyLook(val top: Color, val mid: Color, val bottom: Color, val far: Color, val near: Color, val stars: Float)
+
+private fun lookOf(phase: SkyPhase) = when (phase) {
+    SkyPhase.NIGHT -> SkyLook(Retro.SkyTop, Retro.SkyMid, Retro.SkyBottom, Retro.MountainFar, Retro.MountainNear, 1f)
+    SkyPhase.DAWN -> SkyLook(Color(0xFF1A2360), Color(0xFF6A4A8C), Color(0xFFF0905A), Color(0xFF5A4A8A), Color(0xFF2A2050), 0.35f)
+    SkyPhase.DAY -> SkyLook(Color(0xFF2C64D8), Color(0xFF5C9CF0), Color(0xFFA8D8F8), Color(0xFF4A7AC0), Color(0xFF2A4A88), 0f)
+    SkyPhase.DUSK -> SkyLook(Color(0xFF140C38), Color(0xFF5A2A6A), Color(0xFFE0603A), Color(0xFF4A2A6A), Color(0xFF22123A), 0.6f)
+}
+
+/**
+ * The hour the sky shows. Null (the default) means the phone's clock; tests set a fixed
+ * hour so their screenshots don't depend on when they run.
+ */
+val LocalSkyHour = compositionLocalOf<Int?> { null }
+
+/** The phase of the sky now, checked once a minute (once, in a still frame). */
 @Composable
-fun SkyBackground(modifier: Modifier = Modifier) {
+fun currentSkyPhase(): SkyPhase {
+    val fixed = LocalSkyHour.current
+    val still = LocalStillFrame.current
+    val hour by produceState(fixed ?: Calendar.getInstance().get(Calendar.HOUR_OF_DAY), fixed, still) {
+        while (fixed == null && !still) {
+            delay(60_000)
+            value = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        }
+    }
+    return SkyPhase.at(fixed ?: hour)
+}
+
+/** The sky for [phase], with stars (twinkling at night), a pixel sun or moon and two ridges of mountains. */
+@Composable
+fun SkyBackground(phase: SkyPhase, modifier: Modifier = Modifier) {
+    val look = lookOf(phase)
     val twinkle = if (calm()) -1 else if (blinkPhase(1800)) 1 else 2
     Canvas(modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(0f to Retro.SkyTop, 0.5f to Retro.SkyMid, 1f to Retro.SkyBottom))
+        drawRect(Brush.verticalGradient(0f to look.top, 0.5f to look.mid, 1f to look.bottom))
         val dot = 2.dp.toPx()
-        stars.forEach { s ->
-            val a = if (s.group == twinkle) s.alpha * 0.25f else s.alpha
-            val d = if (s.big) dot * 1.5f else dot
-            drawRect(Retro.White.copy(alpha = a), Offset(s.x * size.width, s.y * size.height), Size(d, d))
+        if (look.stars > 0f) {
+            stars.forEach { s ->
+                val a = (if (s.group == twinkle) s.alpha * 0.25f else s.alpha) * look.stars
+                val d = if (s.big) dot * 1.5f else dot
+                drawRect(Retro.White.copy(alpha = a), Offset(s.x * size.width, s.y * size.height), Size(d, d))
+            }
         }
         val block = 3.dp.toPx()
+        // The sun or moon sits low in the sky that shows between the HUD and the guide box,
+        // half behind the far ridge at dawn and dusk.
+        val sinking = phase == SkyPhase.DAWN || phase == SkyPhase.DUSK
+        val center = Offset(size.width * 0.2f, size.height - block * (if (sinking) 78 else 86))
+        when (phase) {
+            // A crescent: the moon's disk minus a second disk up and to the right.
+            SkyPhase.NIGHT -> pixelDisk(center, 6, block, Color(0xFFF0E8C8), cut = Triple(3, -2, 5))
+            else -> pixelDisk(center, 7, block, if (phase == SkyPhase.DAY) Retro.Gold else Color(0xFFF8A040))
+        }
         val cols = (size.width / block).roundToInt() + 1
         fun ridge(color: Color, h: (Int) -> Double) {
             for (x in 0 until cols) {
@@ -60,8 +109,23 @@ fun SkyBackground(modifier: Modifier = Modifier) {
                 drawRect(color, Offset(x * block, size.height - height), Size(block + 0.5f, height))
             }
         }
-        ridge(Retro.MountainFar) { x -> 64 + 14 * sin(x / 9.0) + 6 * sin(x / 3.7) }
-        ridge(Retro.MountainNear) { x -> 52 + 8 * sin(x / 6.0 + 1) + 4 * sin(x / 2.3) }
+        ridge(look.far) { x -> 64 + 14 * sin(x / 9.0) + 6 * sin(x / 3.7) }
+        ridge(look.near) { x -> 52 + 8 * sin(x / 6.0 + 1) + 4 * sin(x / 2.3) }
+    }
+}
+
+/**
+ * A filled circle of square blocks, [radius] blocks from its middle. [cut] (x, y, radius in
+ * blocks) leaves out a second circle, so the sky shows through as it does past a crescent moon.
+ */
+private fun DrawScope.pixelDisk(center: Offset, radius: Int, block: Float, color: Color, cut: Triple<Int, Int, Int>? = null) {
+    fun inside(x: Int, y: Int, r: Int) = x * x + y * y <= r * r + r / 2
+    for (y in -radius..radius) {
+        for (x in -radius..radius) {
+            if (!inside(x, y, radius)) continue
+            if (cut != null && inside(x - cut.first, y - cut.second, cut.third)) continue
+            drawRect(color, Offset(center.x + x * block, center.y + y * block), Size(block + 0.5f, block + 0.5f))
+        }
     }
 }
 

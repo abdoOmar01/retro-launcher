@@ -21,4 +21,11 @@ class SettingsCodecTest {
         assertEquals("Used MAIL X", back[0].text)
         assertEquals(log[1], back[1])
     }
+
+    @Test fun `key lists round trip and blank lines are dropped`() {
+        val keys = listOf("com.a/.Main#0", "com.b/com.b.X#10")
+        assertEquals(keys, SettingsStore.decodeKeys(SettingsStore.encodeKeys(keys)))
+        assertEquals(listOf("x#0"), SettingsStore.decodeKeys("\nx#0\n  \n"))
+        assertEquals(emptyList<String>(), SettingsStore.decodeKeys(""))
+    }
 }

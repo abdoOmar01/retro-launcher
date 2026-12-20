@@ -10,6 +10,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.percentOffset
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -24,11 +28,13 @@ import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Skills
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.ui.components.LocalIconLoader
+import com.pocketquest.launcher.ui.components.LocalSkyHour
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.home.HomeScreen
 import java.io.File
@@ -55,9 +61,10 @@ class ScreensTest {
     private val events = mutableListOf<UiEvent>()
     private val base = Fixtures.home
 
-    private fun show(state: UiState) {
+    /** [hour] fixes the sky (23 is night) so screenshots don't depend on when tests run. */
+    private fun show(state: UiState, hour: Int = 23) {
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true) {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true, LocalSkyHour provides hour) {
                 HomeScreen(state, { events += it })
             }
         }
@@ -78,7 +85,93 @@ class ScreensTest {
         rule.onNodeWithText("MESSAGES").assertExists()
         rule.onNodeWithText("Team sync").assertExists()
         rule.onNodeWithText("82%").assertExists()
+        rule.onNodeWithContentDescription("Messages, level 57, 2 unread").assertExists()
+        rule.onNodeWithContentDescription("Phone, level 43").assertExists()
         snap("01-home")
+    }
+
+    @Test fun homeByDay() {
+        show(base.copy(settings = base.settings.copy(palette = WindowPalette.SLATE)), hour = 12)
+        snap("24-home-day-slate")
+    }
+
+    @Test fun homeAtDusk() {
+        show(base.copy(settings = base.settings.copy(palette = WindowPalette.ROSE)), hour = 18)
+        snap("25-home-dusk-rose")
+    }
+
+    @Test fun skyNightIgnoresTheClock() {
+        show(base.copy(menu = Menu.EQUIP, settings = base.settings.copy(sky = Sky.NIGHT)), hour = 12)
+        rule.onNodeWithText("Always a starry night").performScrollTo().assertExists()
+        snap("26-equip-sky-night")
+    }
+
+    private val eight = base.copy(party = Fixtures.apps.take(8), settings = base.settings.copy(partySize = 8))
+    private val six = base.copy(party = Fixtures.apps.take(5), settings = base.settings.copy(partySize = 6))
+
+    @Test fun partyOfSix() {
+        show(six)
+        rule.onNodeWithText("MUSIC").assertIsDisplayed()
+        rule.onNodeWithText("EMPTY").assertIsDisplayed()
+        snap("27-party-six")
+    }
+
+    @Test fun partyOfEight() {
+        show(eight)
+        rule.onNodeWithText("CALENDAR").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Mail, level 19, 1 unread").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Maps, level 14").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapParty(6)), events)
+        snap("28-party-eight")
+    }
+
+    @Test fun partyOfEightOnShortScreenWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(eight)
+        rule.onNodeWithText("CALENDAR").assertIsDisplayed()
+        snap("29-party-eight-short-large-text")
+    }
+
+    @Test fun partyOfEightLandscapeSmall() {
+        RuntimeEnvironment.setQualifiers("w700dp-h300dp-land-xhdpi")
+        show(eight)
+        rule.onNodeWithText("CALENDAR").assertIsDisplayed()
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        snap("30-party-eight-landscape-small")
+    }
+
+    @Test fun partyOfSixLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(six)
+        rule.onNodeWithText("MUSIC").assertIsDisplayed()
+        snap("31-party-six-landscape")
+    }
+
+    @Test fun doubleTapOnTheSkyLocks() {
+        show(base.copy(settings = base.settings.copy(doubleTapLock = true)))
+        // The guide box is a window: a double tap there is not on the sky.
+        rule.onRoot().performTouchInput { doubleClick(percentOffset(0.5f, 0.93f)) }
+        rule.waitForIdle()
+        assertEquals(emptyList<UiEvent>(), events)
+        // Open sky between the next quest and the guide box, beside the swipe hint.
+        rule.onRoot().performTouchInput { doubleClick(percentOffset(0.92f, 0.73f)) }
+        rule.waitForIdle()
+        assertEquals(listOf<UiEvent>(UiEvent.DoubleTapHome), events)
+    }
+
+    @Test fun doubleTapDoesNothingWhenOff() {
+        show(base)
+        rule.onRoot().performTouchInput { doubleClick(percentOffset(0.92f, 0.73f)) }
+        rule.waitForIdle()
+        assertEquals(emptyList<UiEvent>(), events)
+    }
+
+    @Test fun swipeDownStartingOnAWindowOpensTheShade() {
+        show(base)
+        rule.onRoot().performTouchInput { swipeDown(startY = percentOffset(0f, 0.45f).y, endY = percentOffset(0f, 0.85f).y) }
+        rule.waitForIdle()
+        assertEquals(listOf<UiEvent>(UiEvent.SwipeDown), events)
     }
 
     @Test fun homeBeforePermissions() {
@@ -107,6 +200,30 @@ class ScreensTest {
         rule.onNodeWithText("Music").assertDoesNotExist()
         rule.onNodeWithContentDescription("Jump to C").assertDoesNotExist() // no A–Z strip while searching
         snap("04-items-search")
+        rule.onNodeWithContentDescription("Find item").performImeAction()
+        assertEquals(listOf<UiEvent>(UiEvent.UseTopResult), events)
+    }
+
+    @Test fun itemsShowingHidden() {
+        show(
+            base.copy(
+                menu = Menu.ITEMS,
+                hidden = setOf("app.Podcasts", "app.Files"),
+                showHidden = true,
+                itemCursor = "app.Podcasts",
+                message = "Showing 2 hidden items. Pick one and SHOW to bring it back.",
+            ),
+        )
+        rule.onNodeWithText("SHOW").assertExists()
+        rule.onNode(clickLabelled("Stop showing hidden items")).assertExists()
+        snap("22-items-hidden")
+    }
+
+    @Test fun hiddenAppsStayOutOfTheBag() {
+        show(base.copy(menu = Menu.ITEMS, hidden = setOf("app.Podcasts")))
+        rule.onNodeWithText("Podcasts").assertDoesNotExist()
+        rule.onNode(clickLabelled("Show 1 hidden items")).performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.ToggleShowHidden), events)
     }
 
     @Test fun letterStripJumps() {
@@ -172,6 +289,7 @@ class ScreensTest {
     @Test fun longPressWindow() {
         show(base.copy(actionTarget = Fixtures.app("Camera"), partyCursor = 2, message = "What will you do with CAMERA?"))
         rule.onNodeWithText("REMOVE").assertExists()
+        rule.onNodeWithText("HIDE").assertExists()
         snap("09-long-press")
     }
 
@@ -197,7 +315,7 @@ class ScreensTest {
     private fun showLive(state: UiState) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons()) { HomeScreen(state, { events += it }) }
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyHour provides 23) { HomeScreen(state, { events += it }) }
         }
         rule.mainClock.advanceTimeByFrame()
     }
@@ -258,6 +376,12 @@ class ScreensTest {
         rule.onNodeWithText("GUIDE").assertIsDisplayed() // the dialogue box isn't pushed off screen
         rule.onNodeWithText("4,210").assertIsDisplayed()
         snap("17-large-text-short-screen")
+    }
+
+    @Test fun largeTextLongPressButtonsFit() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(base.copy(actionTarget = Fixtures.app("Camera"), partyCursor = 2, message = "What will you do with CAMERA?"))
+        snap("23-large-text-long-press")
     }
 
     @Test fun largeTextItemsShowWholeNames() {

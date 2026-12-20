@@ -16,6 +16,7 @@ import com.pocketquest.launcher.data.AppRepository
 import com.pocketquest.launcher.data.SettingsStore
 import com.pocketquest.launcher.hud.GoldCounter
 import com.pocketquest.launcher.hud.GoldListenerService
+import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.hud.Torch
 import com.pocketquest.launcher.hud.batteryFlow
 import com.pocketquest.launcher.hud.hasPermission
@@ -36,11 +37,13 @@ import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
+import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.pixel.IconRepository
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -76,6 +79,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _effects = Channel<Effect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    /** Every saved party key, including members past the current party size. */
+    private var savedParty: List<String> = emptyList()
+
     /** Party slot that was tapped once and will launch on the next tap. */
     private var armedSlot = -1
     private var showingGreeting = true
@@ -95,14 +101,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val list = raw.map { it.copy(launches = snap.launches[it.key] ?: 0) }
                 val byKey = list.associateBy { it.key }
                 val partyKeys = snap.party ?: withContext(Dispatchers.IO) { apps.defaultParty(list) }.also { store.saveParty(it) }
+                savedParty = partyKeys
                 val partyBefore = _state.value.party.map { it.key }
                 _state.update { s ->
                     s.copy(
                         loading = false,
                         apps = list,
-                        party = partyKeys.mapNotNull { byKey[it] },
+                        party = partyKeys.mapNotNull { byKey[it] }.take(snap.settings.partySize),
                         settings = snap.settings,
                         log = snap.log,
+                        hidden = snap.hidden,
+                        showHidden = s.showHidden && list.any { it.key in snap.hidden },
                         itemCursor = s.itemCursor?.takeIf { it in byKey },
                         actionTarget = s.actionTarget?.let { byKey[it.key] },
                     )
@@ -119,6 +128,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _state.update { it.copy(hud = it.hud.copy(gold = gold)) }
                 if (showingGreeting) say(greeting(), greeting = true)
             }
+        }
+        viewModelScope.launch {
+            GoldCounter.byApp.collect { byApp -> _state.update { it.copy(hud = it.hud.copy(goldByApp = byApp)) } }
         }
         viewModelScope.launch { torch.on.collect { on -> _state.update { it.copy(torchOn = on) } } }
         viewModelScope.launch {
@@ -144,13 +156,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         } else {
             GoldCounter.count.value = null
+            GoldCounter.byApp.value = emptyMap()
         }
     }
 
     /** The home button was pressed while the launcher was already showing. */
     fun onHome() {
         armedSlot = -1
-        _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "") }
+        _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false) }
         say(greeting(), greeting = true)
     }
 
@@ -170,6 +183,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         sfx(Sfx.CANCEL)
         say("The skill fizzled. ${skill.label} is no longer on offer.")
         refreshSkills()
+    }
+
+    fun onLockFailed() {
+        sfx(Sfx.CANCEL)
+        say("The lock spell fizzled. Is double tap to lock still on in Android's settings?")
     }
 
     fun onNothingToHandle() {
@@ -193,8 +211,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             UiEvent.Back -> back()
             is UiEvent.Act -> act(event.action, event.app)
             is UiEvent.Query -> _state.update { it.copy(query = event.text, itemCursor = null) }
+            UiEvent.ToggleShowHidden -> toggleShowHidden()
+            UiEvent.UseTopResult -> useTopResult()
+            is UiEvent.SetSearchKeyboard -> changeSettings(
+                if (event.on) "ITEMS now opens ready to type." else "ITEMS now opens on the list.",
+            ) { it.copy(searchKeyboard = event.on) }
             is UiEvent.Cast -> cast(event.spell)
             is UiEvent.SetPalette -> changeSettings("Equipped ${event.palette.label} windows.") { it.copy(palette = event.palette) }
+            is UiEvent.SetSky -> changeSettings(
+                if (event.sky == Sky.TIME) "The sky now follows the time of day." else "Eternal night it is.",
+            ) { it.copy(sky = event.sky) }
             is UiEvent.SetCrt -> changeSettings("CRT filter ${onOff(event.on)}.") { it.copy(crt = event.on) }
             is UiEvent.SetSound -> changeSettings("Sound ${onOff(event.on)}.") { it.copy(sound = event.on) }
             is UiEvent.SetHaptics -> changeSettings("Haptics ${onOff(event.on)}.") { it.copy(haptics = event.on) }
@@ -211,12 +237,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     Motion.LESS -> "Less motion: text appears at once, nothing blinks."
                 },
             ) { it.copy(motion = event.motion) }
+            is UiEvent.SetPartySize -> {
+                val size = Settings.clampPartySize(event.size)
+                changeSettings("Your party now has room for $size.") { it.copy(partySize = size) }
+            }
+            is UiEvent.SetDoubleTapLock -> setDoubleTapLock(event.on)
+            UiEvent.DoubleTapHome -> doubleTapHome()
             is UiEvent.SetRotate -> changeSettings(
                 if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
             ) { it.copy(rotate = event.on) }
+            is UiEvent.SetStepGoal -> {
+                val goal = Settings.clampStepGoal(event.goal)
+                changeSettings("Daily goal set to ${NumberFormat.getIntegerInstance().format(goal)} steps.") { it.copy(stepGoal = goal) }
+            }
             UiEvent.TapQuest -> tapQuest()
             UiEvent.TapGold -> tapGold()
             UiEvent.TapSteps -> tapSteps()
+            UiEvent.TapTime -> {
+                sfx(Sfx.SELECT)
+                say("To the clock tower! Alarms and timers await.")
+                send(Effect.OpenClock)
+            }
+            UiEvent.TapHp -> tapHp()
+            UiEvent.SwipeDown -> {
+                sfx(Sfx.BLIP)
+                send(Effect.ExpandNotifications)
+            }
             UiEvent.AdvanceDialogue -> advanceDialogue()
             is UiEvent.UseSkill -> useSkill(event.skill)
             is UiEvent.Jump -> sfx(Sfx.BLIP, haptic = true)
@@ -245,7 +291,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         armedSlot = index
         sfx(Sfx.BLIP)
         _state.update { it.copy(partyCursor = index, actionTarget = null) }
-        say("${app.displayName}, LV ${app.level}. Tap again to use. Hold for more.")
+        val unread = s.hud.goldFor(app)
+        val letters = when (unread) {
+            0 -> ""
+            1 -> " 1 letter awaits."
+            else -> " $unread letters await."
+        }
+        say("${app.displayName}, LV ${app.level}.$letters Tap again to use. Hold for more.")
     }
 
     private fun tapItem(app: AppEntry) {
@@ -260,16 +312,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         say("${app.displayName}, LV ${app.level}. $used Tap again to use.")
     }
 
+    private fun useTopResult() {
+        val s = _state.value
+        if (s.query.isBlank()) return
+        val top = s.filteredApps.firstOrNull()
+        if (top == null) {
+            sfx(Sfx.CANCEL)
+            say("No item by that name.")
+            return
+        }
+        launch(top)
+    }
+
     private fun openMenu(menu: Menu) {
         sfx(Sfx.SELECT)
         armedSlot = -1
-        _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null) }
+        _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null, showHidden = false) }
         if (menu == Menu.MAGIC) refreshSkills()
         say(
             when (menu) {
-                Menu.ITEMS -> "Your bag holds ${_state.value.apps.size} items. Tap one to inspect, tap again to use."
+                Menu.ITEMS -> "Your bag holds ${_state.value.bagApps.size} items. Tap one to inspect, tap again to use."
                 Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
-                Menu.EQUIP -> "Change your gear: window color, CRT filter and icon style."
+                Menu.EQUIP -> "Change your gear: window color, sky, CRT filter and icon style."
                 Menu.STATUS -> "Your vital signs, read from the phone."
                 Menu.CONFIG -> "Adjust how this world behaves."
             },
@@ -286,7 +350,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             s.menu != null -> {
                 sfx(Sfx.CANCEL)
-                _state.update { it.copy(menu = null, itemCursor = null, query = "") }
+                _state.update { it.copy(menu = null, itemCursor = null, query = "", showHidden = false) }
                 say(greeting(), greeting = true)
             }
         }
@@ -301,13 +365,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ItemAction.EQUIP -> equip(app)
             ItemAction.REMOVE -> {
                 sfx(Sfx.CANCEL)
-                val keys = s.party.map { it.key } - app.key
-                viewModelScope.launch { store.saveParty(keys) }
+                savePartyKeys(savedParty - app.key)
                 say("${app.displayName} left the party.")
             }
             ItemAction.INFO -> {
                 sfx(Sfx.BLIP)
                 send(Effect.ShowInfo(app))
+            }
+            ItemAction.HIDE -> {
+                sfx(Sfx.CANCEL)
+                saveHidden(s.hidden + app.key)
+                if (s.itemCursor == app.key && !s.showHidden) _state.update { it.copy(itemCursor = null) }
+                say("${app.displayName} is stashed away. Hidden apps stay installed.")
+            }
+            ItemAction.UNHIDE -> {
+                sfx(Sfx.SELECT)
+                saveHidden(s.hidden - app.key)
+                say("${app.displayName} is back in the bag.")
             }
             ItemAction.DROP -> {
                 sfx(Sfx.CANCEL)
@@ -315,6 +389,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 send(Effect.Uninstall(app))
             }
         }
+    }
+
+    private fun savePartyKeys(keys: List<String>) {
+        savedParty = keys
+        viewModelScope.launch { store.saveParty(keys) }
+    }
+
+    private fun saveHidden(keys: Set<String>) {
+        _state.update { it.copy(hidden = keys, showHidden = it.showHidden && keys.isNotEmpty()) }
+        viewModelScope.launch { store.saveHidden(keys) }
+    }
+
+    private fun toggleShowHidden() {
+        val s = _state.value
+        val n = s.hiddenCount
+        if (n == 0 && !s.showHidden) return
+        sfx(Sfx.SELECT)
+        val show = !s.showHidden
+        _state.update { it.copy(showHidden = show, itemCursor = null) }
+        say(if (show) "Showing $n hidden ${if (n == 1) "item" else "items"}. Pick one and SHOW to bring it back." else "Hidden items tucked away again.")
     }
 
     private fun equip(app: AppEntry) {
@@ -327,7 +421,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         sfx(Sfx.CAST, haptic = true)
         val keys = party.map { it.key }.toMutableList()
         val replaced: AppEntry?
-        if (keys.size < AppRepository.PARTY_SIZE) {
+        if (keys.size < _state.value.settings.partySize) {
             keys += app.key
             replaced = null
         } else {
@@ -335,7 +429,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             replaced = party[slot]
             keys[slot] = app.key
         }
-        viewModelScope.launch { store.saveParty(keys) }
+        // Members past the party size stay saved, after the ones on screen.
+        savePartyKeys(keys + savedParty.filter { it !in keys && it != replaced?.key })
         say(
             if (replaced == null) "${app.displayName} joined the party!"
             else "${app.displayName} joined the party! ${replaced.displayName} went back to the bag.",
@@ -407,9 +502,65 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val s = _state.value
                 val steps = (s.hud.steps as StepsState.Count).steps
                 val left = (s.settings.stepGoal - steps).coerceAtLeast(0)
-                say(if (left == 0) "Daily goal reached! A fine adventure." else "$left steps to today's goal of ${s.settings.stepGoal}.")
+                val n = NumberFormat.getIntegerInstance()
+                say(if (left == 0) "Daily goal reached! A fine adventure." else "${n.format(left)} steps to today's goal of ${n.format(s.settings.stepGoal)}.")
             }
         }
+    }
+
+    private fun tapHp() {
+        sfx(Sfx.SELECT)
+        val hud = _state.value.hud
+        val hp = hud.batteryPercent
+        say(
+            when {
+                hp == null -> "Your HP is a mystery. Opening the battery page."
+                hud.charging -> "HP $hp% and resting at the inn. Opening the battery page."
+                hp < 20 -> "HP $hp%! Find a charger soon. Opening the battery page."
+                else -> "HP $hp%. Opening the battery page."
+            },
+        )
+        send(Effect.OpenBattery)
+    }
+
+    private fun setDoubleTapLock(on: Boolean) {
+        if (on && !LockService.supported) {
+            sfx(Sfx.CANCEL)
+            say("This phone's Android is too old to lock from here.")
+            return
+        }
+        changeSettings(if (on) "Double tap the sky to lock the phone." else "Double tap does nothing now.") { it.copy(doubleTapLock = on) }
+        if (on && !LockService.enabled(context)) sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
+    }
+
+    private fun doubleTapHome() {
+        val s = _state.value
+        if (!s.settings.doubleTapLock || s.menu != null || s.actionTarget != null) return
+        if (!LockService.enabled(context)) {
+            sfx(Sfx.SELECT)
+            sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
+            return
+        }
+        sfx(Sfx.CANCEL)
+        send(Effect.LockScreen)
+    }
+
+    /** Kept to about 58 characters a page, like the GOLD guide. */
+    private fun lockGuidePages(): List<String> = buildList {
+        add("Locking needs Pocket Quest's switch in Accessibility.")
+        add("It only locks the phone. Nothing on screen is read.")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add("Switch greyed out? Android locks it for apps from a file.")
+            add("Fix: App info > three dots > Allow restricted settings.")
+        }
+        add("Look under Downloaded or Installed apps.")
+        add("Tap this box to open the settings.")
+    }
+
+    private fun openAccessibilitySettings() {
+        sfx(Sfx.SELECT)
+        say(greeting(), greeting = true)
+        send(Effect.OpenAccessibilitySettings)
     }
 
     private fun useSkill(skill: AppShortcut) {
