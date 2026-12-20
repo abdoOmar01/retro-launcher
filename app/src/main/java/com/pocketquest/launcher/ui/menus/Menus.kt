@@ -558,6 +558,9 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         ToggleRow("PARTY", "Members on the home screen", Settings.PARTY_SIZES.map { "$it" to (s.partySize == it) }) {
             onEvent(UiEvent.SetPartySize(Settings.PARTY_SIZES[it]))
         }
+        ToggleRow("DOUBLE TAP", "Double tap the sky", listOf("LOCK" to s.doubleTapLock, "OFF" to !s.doubleTapLock)) {
+            onEvent(UiEvent.SetDoubleTapLock(it == 0))
+        }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
         StepperRow(
             label = "STEP GOAL",

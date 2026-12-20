@@ -16,6 +16,7 @@ import com.pocketquest.launcher.data.AppRepository
 import com.pocketquest.launcher.data.SettingsStore
 import com.pocketquest.launcher.hud.GoldCounter
 import com.pocketquest.launcher.hud.GoldListenerService
+import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.hud.Torch
 import com.pocketquest.launcher.hud.batteryFlow
 import com.pocketquest.launcher.hud.hasPermission
@@ -184,6 +185,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshSkills()
     }
 
+    fun onLockFailed() {
+        sfx(Sfx.CANCEL)
+        say("The lock spell fizzled. Is double tap to lock still on in Android's settings?")
+    }
+
     fun onNothingToHandle() {
         sfx(Sfx.CANCEL)
         say("No app on this phone can do that yet.")
@@ -235,6 +241,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val size = Settings.clampPartySize(event.size)
                 changeSettings("Your party now has room for $size.") { it.copy(partySize = size) }
             }
+            is UiEvent.SetDoubleTapLock -> setDoubleTapLock(event.on)
+            UiEvent.DoubleTapHome -> doubleTapHome()
             is UiEvent.SetRotate -> changeSettings(
                 if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
             ) { it.copy(rotate = event.on) }
@@ -513,6 +521,46 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             },
         )
         send(Effect.OpenBattery)
+    }
+
+    private fun setDoubleTapLock(on: Boolean) {
+        if (on && !LockService.supported) {
+            sfx(Sfx.CANCEL)
+            say("This phone's Android is too old to lock from here.")
+            return
+        }
+        changeSettings(if (on) "Double tap the sky to lock the phone." else "Double tap does nothing now.") { it.copy(doubleTapLock = on) }
+        if (on && !LockService.enabled(context)) sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
+    }
+
+    private fun doubleTapHome() {
+        val s = _state.value
+        if (!s.settings.doubleTapLock || s.menu != null || s.actionTarget != null) return
+        if (!LockService.enabled(context)) {
+            sfx(Sfx.SELECT)
+            sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
+            return
+        }
+        sfx(Sfx.CANCEL)
+        send(Effect.LockScreen)
+    }
+
+    /** Kept to about 58 characters a page, like the GOLD guide. */
+    private fun lockGuidePages(): List<String> = buildList {
+        add("Locking needs Pocket Quest's switch in Accessibility.")
+        add("It only locks the phone. Nothing on screen is read.")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add("Switch greyed out? Android locks it for apps from a file.")
+            add("Fix: App info > three dots > Allow restricted settings.")
+        }
+        add("Look under Downloaded or Installed apps.")
+        add("Tap this box to open the settings.")
+    }
+
+    private fun openAccessibilitySettings() {
+        sfx(Sfx.SELECT)
+        say(greeting(), greeting = true)
+        send(Effect.OpenAccessibilitySettings)
     }
 
     private fun useSkill(skill: AppShortcut) {

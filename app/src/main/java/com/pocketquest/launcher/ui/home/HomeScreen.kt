@@ -3,6 +3,7 @@ package com.pocketquest.launcher.ui.home
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,6 +123,11 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
         Column(
             Modifier
                 .fillMaxSize()
+                // Before the swipe detector, so a swipe's drag never counts as a tap.
+                .pointerInput(menuOpen, state.settings.doubleTapLock) {
+                    if (menuOpen || !state.settings.doubleTapLock) return@pointerInput
+                    detectTapGestures(onDoubleTap = { onEvent(UiEvent.DoubleTapHome) })
+                }
                 .pointerInput(menuOpen) {
                     if (menuOpen) return@pointerInput
                     var total = 0f

@@ -79,7 +79,7 @@ fun currentSkyPhase(): SkyPhase {
 
 /** The sky for [phase], with stars (twinkling at night), a pixel sun or moon and two ridges of mountains. */
 @Composable
-fun SkyBackground(phase: SkyPhase = SkyPhase.NIGHT, modifier: Modifier = Modifier) {
+fun SkyBackground(phase: SkyPhase, modifier: Modifier = Modifier) {
     val look = lookOf(phase)
     val twinkle = if (calm()) -1 else if (blinkPhase(1800)) 1 else 2
     Canvas(modifier.fillMaxSize()) {

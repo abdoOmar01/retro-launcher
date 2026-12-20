@@ -260,4 +260,47 @@ class LauncherViewModelTest {
         assertEquals("Your party now has room for 8.", vm.state.value.message)
         newVm().waitFor("saved party size") { it.settings.partySize == 8 }
     }
+
+    @Test fun `double tap to lock explains the accessibility switch, then opens it`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+
+        vm.onEvent(UiEvent.DoubleTapHome) // off: nothing happens
+        vm.onEvent(UiEvent.SetDoubleTapLock(true))
+        assertTrue(vm.state.value.settings.doubleTapLock)
+        val seen = mutableListOf(vm.state.value.message)
+        while (seen.last() != "Tap this box to open the settings.") {
+            assertTrue(vm.state.value.dialogueContinues)
+            vm.onEvent(UiEvent.AdvanceDialogue)
+            seen += vm.state.value.message
+            assertTrue("guide never ended: $seen", seen.size < 10)
+        }
+        assertTrue(seen.toString(), seen.any { it.contains("Allow restricted settings") })
+        seen.forEach { assertTrue("too long for a small screen: $it", it.length <= 58) }
+        vm.onEvent(UiEvent.AdvanceDialogue)
+        vm.waitFor("settings opened") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.OpenAccessibilitySettings), effects)
+    }
+
+    @Test fun `with the lock service on, a double tap locks the phone`() {
+        android.provider.Settings.Secure.putString(
+            app.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            android.content.ComponentName(app, com.pocketquest.launcher.hud.LockService::class.java).flattenToString(),
+        )
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.SetDoubleTapLock(true))
+        assertFalse(vm.state.value.dialogueContinues) // no guide needed
+        vm.onEvent(UiEvent.OpenMenu(Menu.STATUS))
+        vm.onEvent(UiEvent.DoubleTapHome) // ignored while a menu is open
+        vm.onEvent(UiEvent.Back)
+        vm.onEvent(UiEvent.DoubleTapHome)
+        vm.waitFor("lock") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.LockScreen), effects)
+    }
 }

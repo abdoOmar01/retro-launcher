@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.pocketquest.launcher.hud.GoldListenerService
+import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.ui.PocketQuestApp
@@ -96,7 +97,9 @@ class MainActivity : ComponentActivity() {
             Effect.OpenHomeSettings -> start(Intent(Settings.ACTION_HOME_SETTINGS))
             Effect.OpenClock -> start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
             Effect.OpenBattery -> if (!tryStart(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))) start(Intent(Settings.ACTION_SETTINGS))
-            Effect.ExpandNotifications -> expandNotifications()
+            Effect.ExpandNotifications -> if (!expandNotifications()) LockService.openShade()
+            Effect.LockScreen -> if (!LockService.lock()) vm.onLockFailed()
+            Effect.OpenAccessibilitySettings -> start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             is Effect.OpenQuest -> start(
                 if (effect.eventId != null) {
                     Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, effect.eventId))
@@ -139,7 +142,7 @@ class MainActivity : ComponentActivity() {
     /**
      * Pulls down the notification shade. Android has no public call for this; launchers use
      * the status bar service's expandNotificationsPanel, allowed by EXPAND_STATUS_BAR.
-     * Returns false where a phone doesn't offer it; the swipe then does nothing.
+     * Returns false where a phone doesn't offer it; the lock service, if on, is tried next.
      */
     @SuppressLint("WrongConstant")
     private fun expandNotifications(): Boolean = try {

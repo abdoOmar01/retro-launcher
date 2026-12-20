@@ -112,6 +112,8 @@ data class Settings(
     val sky: Sky = Sky.TIME,
     /** Party members on the home screen: one of [PARTY_SIZES]. */
     val partySize: Int = 4,
+    /** A double tap on the home screen's sky locks the phone (needs the lock service). */
+    val doubleTapLock: Boolean = false,
 ) {
     companion object {
         val PARTY_SIZES = listOf(4, 6, 8)
@@ -230,6 +232,10 @@ sealed interface UiEvent {
     data class SetPixelIcons(val on: Boolean) : UiEvent
     data class SetRotate(val on: Boolean) : UiEvent
     data class SetPartySize(val size: Int) : UiEvent
+    data class SetDoubleTapLock(val on: Boolean) : UiEvent
+
+    /** A double tap on the home screen, away from any window. */
+    data object DoubleTapHome : UiEvent
     data class SetMotion(val motion: Motion) : UiEvent
 
     /** The XP goal; the ViewModel keeps it between [Settings.MIN_STEP_GOAL] and [Settings.MAX_STEP_GOAL]. */
@@ -264,4 +270,6 @@ sealed interface Effect {
     data object OpenClock : Effect
     data object OpenBattery : Effect
     data object ExpandNotifications : Effect
+    data object LockScreen : Effect
+    data object OpenAccessibilitySettings : Effect
 }

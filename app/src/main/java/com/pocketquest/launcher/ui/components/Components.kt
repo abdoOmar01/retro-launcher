@@ -11,6 +11,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -85,6 +87,7 @@ fun calm(): Boolean = LocalStillFrame.current || LocalReduceMotion.current
  * with a hard drop shadow. Pads its content by the border width.
  */
 fun Modifier.retroWindow(palette: WindowPalette, radius: Dp = 6.dp): Modifier = this
+    .claimTaps()
     .drawBehind {
         val b = 2.dp.toPx()
         val r = radius.toPx()
@@ -105,6 +108,15 @@ fun Modifier.retroWindow(palette: WindowPalette, radius: Dp = 6.dp): Modifier = 
         )
     }
     .padding(6.dp)
+
+/**
+ * Marks touches that start on a window as handled, after the window's own buttons have had
+ * them, so the sky behind (double tap to lock) only gets touches that miss every window.
+ * Drags still pass, so swipes work from anywhere.
+ */
+private fun Modifier.claimTaps(): Modifier = pointerInput(Unit) {
+    awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() }
+}
 
 /** Swallows taps that land on a window's background so they never reach the screen below. */
 fun Modifier.blockTouches(): Modifier = pointerInput(Unit) { detectTapGestures { } }

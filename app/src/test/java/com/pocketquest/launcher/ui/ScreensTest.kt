@@ -10,6 +10,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.percentOffset
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -143,6 +146,32 @@ class ScreensTest {
         show(six)
         rule.onNodeWithText("MUSIC").assertIsDisplayed()
         snap("31-party-six-landscape")
+    }
+
+    @Test fun doubleTapOnTheSkyLocks() {
+        show(base.copy(settings = base.settings.copy(doubleTapLock = true)))
+        // The guide box is a window: a double tap there is not on the sky.
+        rule.onRoot().performTouchInput { doubleClick(percentOffset(0.5f, 0.93f)) }
+        rule.waitForIdle()
+        assertEquals(emptyList<UiEvent>(), events)
+        // Open sky between the next quest and the guide box, beside the swipe hint.
+        rule.onRoot().performTouchInput { doubleClick(percentOffset(0.92f, 0.73f)) }
+        rule.waitForIdle()
+        assertEquals(listOf<UiEvent>(UiEvent.DoubleTapHome), events)
+    }
+
+    @Test fun doubleTapDoesNothingWhenOff() {
+        show(base)
+        rule.onRoot().performTouchInput { doubleClick(percentOffset(0.92f, 0.73f)) }
+        rule.waitForIdle()
+        assertEquals(emptyList<UiEvent>(), events)
+    }
+
+    @Test fun swipeDownStartingOnAWindowOpensTheShade() {
+        show(base)
+        rule.onRoot().performTouchInput { swipeDown(startY = percentOffset(0f, 0.45f).y, endY = percentOffset(0f, 0.85f).y) }
+        rule.waitForIdle()
+        assertEquals(listOf<UiEvent>(UiEvent.SwipeDown), events)
     }
 
     @Test fun homeBeforePermissions() {

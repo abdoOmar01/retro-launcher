@@ -33,6 +33,7 @@ class SettingsStore(private val context: Context) {
         val searchKeyboard = booleanPreferencesKey("search_keyboard")
         val sky = stringPreferencesKey("sky")
         val partySize = intPreferencesKey("party_size")
+        val doubleTapLock = booleanPreferencesKey("double_tap_lock")
         val party = stringPreferencesKey("party")
         val hidden = stringPreferencesKey("hidden")
         val launches = stringPreferencesKey("launches")
@@ -70,6 +71,7 @@ class SettingsStore(private val context: Context) {
             searchKeyboard = this[Keys.searchKeyboard] ?: true,
             sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
             partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
+            doubleTapLock = this[Keys.doubleTapLock] ?: false,
         ),
         party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -92,6 +94,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.searchKeyboard] = next.searchKeyboard
             p[Keys.sky] = next.sky.name
             p[Keys.partySize] = next.partySize
+            p[Keys.doubleTapLock] = next.doubleTapLock
         }
     }
 
