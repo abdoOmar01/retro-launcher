@@ -104,6 +104,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         party = partyKeys.mapNotNull { byKey[it] },
                         settings = snap.settings,
                         log = snap.log,
+                        hidden = snap.hidden,
+                        showHidden = s.showHidden && list.any { it.key in snap.hidden },
                         itemCursor = s.itemCursor?.takeIf { it in byKey },
                         actionTarget = s.actionTarget?.let { byKey[it.key] },
                     )
@@ -151,7 +153,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** The home button was pressed while the launcher was already showing. */
     fun onHome() {
         armedSlot = -1
-        _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "") }
+        _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false) }
         say(greeting(), greeting = true)
     }
 
@@ -194,6 +196,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             UiEvent.Back -> back()
             is UiEvent.Act -> act(event.action, event.app)
             is UiEvent.Query -> _state.update { it.copy(query = event.text, itemCursor = null) }
+            UiEvent.ToggleShowHidden -> toggleShowHidden()
             UiEvent.UseTopResult -> useTopResult()
             is UiEvent.SetSearchKeyboard -> changeSettings(
                 if (event.on) "ITEMS now opens ready to type." else "ITEMS now opens on the list.",
@@ -294,11 +297,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun openMenu(menu: Menu) {
         sfx(Sfx.SELECT)
         armedSlot = -1
-        _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null) }
+        _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null, showHidden = false) }
         if (menu == Menu.MAGIC) refreshSkills()
         say(
             when (menu) {
-                Menu.ITEMS -> "Your bag holds ${_state.value.apps.size} items. Tap one to inspect, tap again to use."
+                Menu.ITEMS -> "Your bag holds ${_state.value.bagApps.size} items. Tap one to inspect, tap again to use."
                 Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
                 Menu.EQUIP -> "Change your gear: window color, CRT filter and icon style."
                 Menu.STATUS -> "Your vital signs, read from the phone."
@@ -317,7 +320,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             s.menu != null -> {
                 sfx(Sfx.CANCEL)
-                _state.update { it.copy(menu = null, itemCursor = null, query = "") }
+                _state.update { it.copy(menu = null, itemCursor = null, query = "", showHidden = false) }
                 say(greeting(), greeting = true)
             }
         }
@@ -340,12 +343,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 sfx(Sfx.BLIP)
                 send(Effect.ShowInfo(app))
             }
+            ItemAction.HIDE -> {
+                sfx(Sfx.CANCEL)
+                saveHidden(s.hidden + app.key)
+                if (s.itemCursor == app.key && !s.showHidden) _state.update { it.copy(itemCursor = null) }
+                say("${app.displayName} is stashed away. Hidden apps stay installed.")
+            }
+            ItemAction.UNHIDE -> {
+                sfx(Sfx.SELECT)
+                saveHidden(s.hidden - app.key)
+                say("${app.displayName} is back in the bag.")
+            }
             ItemAction.DROP -> {
                 sfx(Sfx.CANCEL)
                 say("Android will ask before ${app.displayName} is dropped for good.")
                 send(Effect.Uninstall(app))
             }
         }
+    }
+
+    private fun saveHidden(keys: Set<String>) {
+        _state.update { it.copy(hidden = keys, showHidden = it.showHidden && keys.isNotEmpty()) }
+        viewModelScope.launch { store.saveHidden(keys) }
+    }
+
+    private fun toggleShowHidden() {
+        val s = _state.value
+        val n = s.hiddenCount
+        if (n == 0 && !s.showHidden) return
+        sfx(Sfx.SELECT)
+        val show = !s.showHidden
+        _state.update { it.copy(showHidden = show, itemCursor = null) }
+        say(if (show) "Showing $n hidden ${if (n == 1) "item" else "items"}. Pick one and SHOW to bring it back." else "Hidden items tucked away again.")
     }
 
     private fun equip(app: AppEntry) {

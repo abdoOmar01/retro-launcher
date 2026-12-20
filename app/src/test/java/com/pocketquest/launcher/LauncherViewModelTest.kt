@@ -4,8 +4,10 @@ import android.app.Application
 import android.content.pm.LauncherApps
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
@@ -231,5 +233,20 @@ class LauncherViewModelTest {
         vm.onEvent(UiEvent.UseTopResult)
         assertEquals("No item by that name.", vm.state.value.message)
         assertNull(vm.state.value.launching)
+    }
+
+    @Test fun `hiding an app is saved, and SHOW brings it back`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val maps = AppEntry("com.example.maps/Main#0", "Maps", "com.example.maps", "Main", 0)
+        vm.onEvent(UiEvent.Act(ItemAction.HIDE, maps))
+        assertEquals(setOf(maps.key), vm.state.value.hidden)
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("stay installed"))
+
+        val again = newVm()
+        again.waitFor("saved hidden apps") { it.hidden == setOf(maps.key) }
+        again.onEvent(UiEvent.Act(ItemAction.UNHIDE, maps))
+        assertTrue(again.state.value.hidden.isEmpty())
+        newVm().waitFor("unhidden") { !it.loading && it.hidden.isEmpty() }
     }
 }

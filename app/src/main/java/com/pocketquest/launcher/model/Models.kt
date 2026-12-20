@@ -57,7 +57,13 @@ enum class Spell(val title: String, val description: String) {
     SUMMON("SUMMON", "Open the dialer"),
 }
 
-enum class ItemAction(val title: String) { USE("USE"), EQUIP("EQUIP"), REMOVE("REMOVE"), INFO("INFO"), DROP("DROP") }
+enum class ItemAction(val title: String) {
+    USE("USE"), EQUIP("EQUIP"), REMOVE("REMOVE"), INFO("INFO"), DROP("DROP"),
+
+    /** Keep an app out of ITEMS; it stays installed. */
+    HIDE("HIDE"),
+    UNHIDE("SHOW"),
+}
 
 /** How much moves on screen: typing text, blinking, bobbing and the launch wipe. */
 enum class Motion(val label: String) {
@@ -132,6 +138,10 @@ data class UiState(
     /** The guide has more to say: tapping the dialogue box shows the next page or finishes. */
     val dialogueContinues: Boolean = false,
     val log: List<LogEntry> = emptyList(),
+    /** Keys of apps kept out of ITEMS. */
+    val hidden: Set<String> = emptySet(),
+    /** ITEMS lists hidden apps too (dimmed). */
+    val showHidden: Boolean = false,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     val skills: Skills = Skills.Loading,
@@ -146,10 +156,18 @@ data class UiState(
             Motion.LESS -> true
         }
 
+    /** The apps ITEMS lists: hidden ones only while [showHidden] is on. */
+    val bagApps: List<AppEntry>
+        get() = if (showHidden || hidden.isEmpty()) apps else apps.filter { it.key !in hidden }
+
+    /** How many installed apps are hidden. */
+    val hiddenCount: Int
+        get() = if (hidden.isEmpty()) 0 else apps.count { it.key in hidden }
+
     val filteredApps: List<AppEntry>
         get() {
             val q = query.trim()
-            return if (q.isEmpty()) apps else Search.rank(apps, q)
+            return if (q.isEmpty()) bagApps else Search.rank(bagApps, q)
         }
 }
 
@@ -161,6 +179,7 @@ sealed interface UiEvent {
     data object Back : UiEvent
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
+    data object ToggleShowHidden : UiEvent
 
     /** The keyboard's Go key in FIND ITEM: use the best match. */
     data object UseTopResult : UiEvent

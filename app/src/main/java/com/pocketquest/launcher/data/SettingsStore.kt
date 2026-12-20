@@ -31,6 +31,7 @@ class SettingsStore(private val context: Context) {
         val motion = stringPreferencesKey("motion")
         val searchKeyboard = booleanPreferencesKey("search_keyboard")
         val party = stringPreferencesKey("party")
+        val hidden = stringPreferencesKey("hidden")
         val launches = stringPreferencesKey("launches")
         val log = stringPreferencesKey("log")
         val stepBaseline = intPreferencesKey("step_baseline")
@@ -43,6 +44,8 @@ class SettingsStore(private val context: Context) {
         val party: List<String>?,
         val launches: Map<String, Int>,
         val log: List<LogEntry>,
+        /** Keys of apps kept out of ITEMS. */
+        val hidden: Set<String> = emptySet(),
     )
 
     val snapshots: Flow<Snapshot> = context.dataStore.data.map { p -> p.toSnapshot() }
@@ -60,9 +63,10 @@ class SettingsStore(private val context: Context) {
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
             searchKeyboard = this[Keys.searchKeyboard] ?: true,
         ),
-        party = this[Keys.party]?.split('\n')?.filter { it.isNotBlank() },
+        party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
         log = decodeLog(this[Keys.log].orEmpty()),
+        hidden = decodeKeys(this[Keys.hidden].orEmpty()).toSet(),
     )
 
     suspend fun update(transform: (Settings) -> Settings) {
@@ -82,7 +86,11 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun saveParty(keys: List<String>) {
-        context.dataStore.edit { it[Keys.party] = keys.joinToString("\n") }
+        context.dataStore.edit { it[Keys.party] = encodeKeys(keys) }
+    }
+
+    suspend fun saveHidden(keys: Set<String>) {
+        context.dataStore.edit { it[Keys.hidden] = encodeKeys(keys.sorted()) }
     }
 
     /** Counts a launch and adds a line to the adventure log (newest first, last [LOG_SIZE] kept). */
@@ -119,6 +127,10 @@ class SettingsStore(private val context: Context) {
 
     companion object {
         const val LOG_SIZE = 6
+
+        fun encodeKeys(keys: List<String>): String = keys.joinToString("\n")
+
+        fun decodeKeys(text: String): List<String> = text.split('\n').filter { it.isNotBlank() }
 
         fun encodeCounts(counts: Map<String, Int>): String =
             counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }

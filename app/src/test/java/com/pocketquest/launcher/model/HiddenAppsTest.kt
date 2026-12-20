@@ -1,0 +1,22 @@
+package com.pocketquest.launcher.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class HiddenAppsTest {
+    private val apps = listOf("Camera", "Clock", "Maps").map { AppEntry("k.$it", it, "p.$it", "Main", 0) }
+    private val state = UiState(apps = apps, hidden = setOf("k.Clock", "k.gone"))
+
+    @Test fun `hidden apps stay out of the bag and out of search`() {
+        assertEquals(listOf("Camera", "Maps"), state.filteredApps.map { it.label })
+        assertEquals(listOf("Camera"), state.copy(query = "c").filteredApps.map { it.label })
+    }
+
+    @Test fun `only installed apps count as hidden`() {
+        assertEquals(1, state.hiddenCount)
+    }
+
+    @Test fun `showing hidden lists everything`() {
+        assertEquals(listOf("Camera", "Clock", "Maps"), state.copy(showHidden = true).filteredApps.map { it.label })
+    }
+}

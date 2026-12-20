@@ -112,6 +112,28 @@ class ScreensTest {
         assertEquals(listOf<UiEvent>(UiEvent.UseTopResult), events)
     }
 
+    @Test fun itemsShowingHidden() {
+        show(
+            base.copy(
+                menu = Menu.ITEMS,
+                hidden = setOf("app.Podcasts", "app.Files"),
+                showHidden = true,
+                itemCursor = "app.Podcasts",
+                message = "Showing 2 hidden items. Pick one and SHOW to bring it back.",
+            ),
+        )
+        rule.onNodeWithText("SHOW").assertExists()
+        rule.onNode(clickLabelled("Stop showing hidden items")).assertExists()
+        snap("22-items-hidden")
+    }
+
+    @Test fun hiddenAppsStayOutOfTheBag() {
+        show(base.copy(menu = Menu.ITEMS, hidden = setOf("app.Podcasts")))
+        rule.onNodeWithText("Podcasts").assertDoesNotExist()
+        rule.onNode(clickLabelled("Show 1 hidden items")).performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.ToggleShowHidden), events)
+    }
+
     @Test fun letterStripJumps() {
         show(base.copy(menu = Menu.ITEMS))
         rule.onNodeWithContentDescription("Jump to W").performClick()
@@ -175,6 +197,7 @@ class ScreensTest {
     @Test fun longPressWindow() {
         show(base.copy(actionTarget = Fixtures.app("Camera"), partyCursor = 2, message = "What will you do with CAMERA?"))
         rule.onNodeWithText("REMOVE").assertExists()
+        rule.onNodeWithText("HIDE").assertExists()
         snap("09-long-press")
     }
 
@@ -261,6 +284,12 @@ class ScreensTest {
         rule.onNodeWithText("GUIDE").assertIsDisplayed() // the dialogue box isn't pushed off screen
         rule.onNodeWithText("4,210").assertIsDisplayed()
         snap("17-large-text-short-screen")
+    }
+
+    @Test fun largeTextLongPressButtonsFit() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(base.copy(actionTarget = Fixtures.app("Camera"), partyCursor = 2, message = "What will you do with CAMERA?"))
+        snap("23-large-text-long-press")
     }
 
     @Test fun largeTextItemsShowWholeNames() {

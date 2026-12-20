@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -148,6 +150,15 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 modifier = Modifier.fillMaxWidth().focusRequester(search).semantics { contentDescription = "Find item" },
             )
         }
+        val hiddenCount = state.hiddenCount
+        if (hiddenCount > 0 || state.showHidden) {
+            RetroButton(
+                "HID $hiddenCount",
+                selected = state.showHidden,
+                size = 8.sp,
+                description = if (state.showHidden) "Stop showing hidden items" else "Show $hiddenCount hidden items",
+            ) { onEvent(UiEvent.ToggleShowHidden) }
+        }
     }
     val apps = state.filteredApps
     if (apps.isEmpty()) {
@@ -176,7 +187,7 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(apps, key = { it.key }) { app ->
-                        ItemRow(app, state.itemCursor == app.key, state.settings.pixelIcons, onEvent)
+                        ItemRow(app, state.itemCursor == app.key, state.settings.pixelIcons, app.key in state.hidden, onEvent)
                     }
                 }
                 // While searching the list is short already, so the strip steps aside.
@@ -208,18 +219,19 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
 }
 
 @Composable
-private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, onEvent: (UiEvent) -> Unit) {
+private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, hidden: Boolean, onEvent: (UiEvent) -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .background(if (selected) Retro.Highlight else Retro.Highlight.copy(alpha = 0f), RoundedCornerShape(4.dp))
-            .retroClick("Select ${app.label}", onLongClick = { onEvent(UiEvent.LongPress(app)) }) { onEvent(UiEvent.TapItem(app)) },
+            .retroClick("Select ${app.label}", onLongClick = { onEvent(UiEvent.LongPress(app)) }) { onEvent(UiEvent.TapItem(app)) }
+            .then(if (hidden) Modifier.semantics { stateDescription = "Hidden" } else Modifier),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (selected) PixelHand()
         Row(
-            Modifier.padding(start = 26.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.padding(start = 26.dp, top = 4.dp, bottom = 4.dp).alpha(if (hidden) 0.5f else 1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -291,13 +303,20 @@ private fun LetterStrip(
     }
 }
 
-/** USE / EQUIP or REMOVE / INFO / DROP for one app. Disabled while nothing is picked. */
+/** USE / EQUIP or REMOVE / HIDE or SHOW / INFO / DROP for one app. Disabled while nothing is picked. */
 @Composable
 private fun ActionButtons(app: AppEntry?, state: UiState, onEvent: (UiEvent) -> Unit) {
     val inParty = app != null && state.party.any { it.key == app.key }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(ItemAction.USE, if (inParty) ItemAction.REMOVE else ItemAction.EQUIP, ItemAction.INFO, ItemAction.DROP).forEach { action ->
-            RetroButton(action.title, Modifier.weight(1f), enabled = app != null, size = 8.sp) {
+    val hidden = app != null && app.key in state.hidden
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(
+            ItemAction.USE,
+            if (inParty) ItemAction.REMOVE else ItemAction.EQUIP,
+            if (hidden) ItemAction.UNHIDE else ItemAction.HIDE,
+            ItemAction.INFO,
+            ItemAction.DROP,
+        ).forEach { action ->
+            RetroButton(action.title, Modifier.weight(1f), enabled = app != null, size = 8.sp, padding = 2.dp) {
                 onEvent(UiEvent.Act(action, app))
             }
         }

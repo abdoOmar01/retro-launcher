@@ -263,6 +263,8 @@ fun RetroButton(
     filled: Boolean = false,
     /** What TalkBack says; the text itself unless that is only a symbol. */
     description: String = text,
+    /** Room beside the text; rows of five buttons use less. */
+    padding: Dp = 8.dp,
     onClick: () -> Unit,
 ) {
     val frame = when {
@@ -278,7 +280,7 @@ fun RetroButton(
             .background(if (filled) Retro.Gold else Retro.Ink, RoundedCornerShape(4.dp))
             .border(2.dp, frame, RoundedCornerShape(4.dp))
             .retroClick(description, enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = padding),
         contentAlignment = Alignment.Center,
     ) {
         Txt(
@@ -286,6 +288,8 @@ fun RetroButton(
             Retro.label(size, if (filled) Retro.Ink else if (selected) Retro.Gold else Retro.Mist),
             maxLines = 1,
             align = TextAlign.Center,
+            // Large text in a row of five buttons: shrink a little rather than cut a word.
+            shrinkToFit = true,
         )
     }
 }
