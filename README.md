@@ -11,6 +11,12 @@ show up as **HP**, **XP** and **GOLD**.
 <img src="docs/screenshots/06-equip-ember.png" width="200" alt="EQUIP menu, Ember windows">
 <img src="docs/screenshots/10-launching.png" width="200" alt="Launch screen">
 </p>
+<p>
+<img src="docs/screenshots/24-home-day-slate.png" width="200" alt="Home screen by day, Slate windows">
+<img src="docs/screenshots/28-party-eight.png" width="200" alt="A party of eight with unread badges">
+<img src="docs/screenshots/22-items-hidden.png" width="200" alt="ITEMS showing hidden apps">
+<img src="docs/screenshots/08-config.png" width="200" alt="CONFIG menu">
+</p>
 
 ## Status
 
@@ -46,26 +52,44 @@ Play Protect may also warn about or block the install, for the same reason: an a
 file that asks for notification access. That is expected for a build that is not from the
 Play Store.
 
+### Turning on double tap to lock
+
+CONFIG > DOUBLE TAP > LOCK. Android only lets a launcher lock the screen through an
+accessibility service, so the GUIDE then walks you to Settings > Accessibility, where you
+switch on **Pocket Quest double tap to lock** (often under Downloaded or Installed apps). The
+service receives no events and cannot read the screen; it only locks the phone (Android 9+).
+On Android 13 and later the switch may be greyed out for the same reason as GOLD's: use
+**Allow restricted settings** in Pocket Quest's App info first.
+
 ## What it does
 
-- **Party**: 4 favorite apps with pixel-art portraits and a level that grows the more you
-  open them. Tap once to point at one, tap again to open it (CONFIG can switch to one tap).
-  Hold for USE / REMOVE / INFO / DROP.
-- **ITEMS**: every app, with search and an A–Z strip (tap a letter or drag along it). Pick one,
-  then USE, EQUIP (join the party), INFO (Android's app info) or DROP (Android's uninstall
-  prompt). Swipe up on the home screen to open it.
+- **Party**: 4 favorite apps (or 6 or 8: CONFIG > PARTY) with pixel-art portraits and a level
+  that grows the more you open them. A gold badge shows each one's unread notifications. Tap
+  once to point at one, tap again to open it (CONFIG can switch to one tap). Hold for USE /
+  REMOVE / HIDE / INFO / DROP.
+- **ITEMS**: every app, with search and an A–Z strip (tap a letter or drag along it). Search
+  puts names that start with what you typed first and also matches initials ("gm" finds Google
+  Maps); the keyboard's Go key opens the top match. Pick an app, then USE, EQUIP (join the
+  party), HIDE (keep it out of ITEMS; it stays installed), INFO (Android's app info) or DROP
+  (Android's uninstall prompt). **HID n** shows hidden apps, where SHOW brings one back. Swipe
+  up on the home screen to open it; the keyboard comes up ready (CONFIG > SEARCH > LIST to
+  start on the list).
 - **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer), and
   **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
-- **EQUIP**: window color (Azure, Ember, Moss, Dusk), CRT scanline filter, pixel or original icons.
+- **EQUIP**: window color (Azure, Ember, Moss, Dusk, Slate, Rose), sky (follows the time of day,
+  or always night), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
-- **CONFIG**: sound, haptics, one or two taps to open, motion, turn with the phone, set as home app.
+- **CONFIG**: sound, haptics, one or two taps to open, motion, search keyboard, party size,
+  double tap to lock, turn with the phone, step goal, set as home app.
+- **Gestures**: swipe up for ITEMS, swipe down for the notification shade, and (when turned on)
+  double tap the sky to lock the phone. Tap TIME for the clock app, HP for the battery page.
 - **Less motion**: CONFIG > MOTION > LESS (or Android's "Remove animations", which AUTO follows)
   shows text at once and stops the blinking, bobbing, twinkling and the launch wipe.
 - **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
   HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
-- **HUD**: HP = battery, XP = steps today, GOLD = unread notifications, NEXT QUEST = your
-  next calendar event. Each one is off until you tap it and allow access; the launcher works
+- **HUD**: HP = battery, XP = steps today (toward CONFIG's step goal), GOLD = unread
+  notifications, NEXT QUEST = your next calendar event. Each one is off until you tap it and allow access; the launcher works
   without any of them.
 - **Sound**: square-wave chiptune blips generated in code (no audio files).
 
@@ -79,12 +103,17 @@ event's title and time.
 ### Known limits
 
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
+  Swipe down for the shade, double tap to lock and the unread badges have only been tested
+  on the JVM so far.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
-- PARTY SKILLS shows shortcuts for the 4 party members only, not for every app.
+- PARTY SKILLS shows shortcuts for party members only, not for every app.
 - Text follows the phone's font size up to 1.3x normal. The home screen is one fixed screen of
   windows, so larger settings are held at 1.3x; at large sizes ITEMS switches to one column.
-- Not yet: widgets, a party bigger than 4.
+- Swipe down uses the same call other launchers use to open the notification shade; a phone
+  that refuses it falls back to the double tap to lock service if that is on, and otherwise
+  does nothing.
+- Not yet: widgets.
 
 ## Build it
 

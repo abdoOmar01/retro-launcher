@@ -50,12 +50,12 @@ and inside the border, and a hard drop shadow offset 4px right and 6px down.
 
 ## Home screen (portrait, 390×844 reference)
 
-1. **Party** (top-left): 4 favorite apps. Each has a pixel icon portrait, a name, `LV n` and a level-progress bar.
+1. **Party** (top-left): 4 favorite apps (CONFIG > PARTY: 6 or 8). Each has a pixel icon portrait, a name, `LV n` and a level-progress bar, and a gold badge with its unread count. Six use short rows; eight (and six on its side) use two columns of tiles.
 2. **Commands** (top-right): ITEMS · MAGIC · EQUIP · STATUS · CONFIG.
-3. **GOLD**: unread notification count. **TIME**: clock and date.
-4. **HUD**: HP = battery %, XP = steps today toward a goal.
+3. **GOLD**: unread notification count. **TIME**: clock and date; tap to open the clock app.
+4. **HUD**: HP = battery % (tap for the battery page), XP = steps today toward a goal (CONFIG > STEP GOAL).
 5. **Next quest**: next calendar event; tap to open the calendar.
-6. **Swipe-up hint** for ITEMS, over a starfield and pixel mountains.
+6. **Swipe-up hint** for ITEMS, over the sky (night, dawn, day or dusk; see Palette) and pixel mountains.
 7. **Guide dialogue box**: typewriter text that greets, describes the selected app, and reports actions.
 
 Command menus open as one large window over the top half; the dialogue box stays visible and describes what is selected.
@@ -63,9 +63,10 @@ Command menus open as one large window over the top half; the dialogue box stays
 ## Interaction
 
 - Tap moves the cursor (blip). Tapping the selected app launches it (boot jingle + wipe to a "NOW LOADING" screen). CONFIG can switch to single-tap launch.
-- ITEMS: search ("FIND ITEM"); select an app, then USE / EQUIP (join party, replacing the last slot) / INFO (Android app details) / DROP (uninstall request).
-- BACK closes a menu (cancel sound). Swipe up from home opens ITEMS.
-- Long-press any app for a small window with USE / EQUIP (or REMOVE for party members) / INFO / DROP.
+- ITEMS: search ("FIND ITEM": name starts first, then later words, then initials, then anywhere; the keyboard's Go key uses the top match); select an app, then USE / EQUIP (join party, replacing the selected slot when full) / HIDE or SHOW / INFO (Android app details) / DROP (uninstall request). A `HID n` button lists hidden apps, dimmed.
+- BACK closes a menu (cancel sound). Swipe up from home opens ITEMS; swipe down pulls down the notification shade.
+- Double tap on the sky (not on a window) locks the phone, if CONFIG > DOUBLE TAP is LOCK and the lock accessibility service is on.
+- Long-press any app for a small window with USE / EQUIP (or REMOVE for party members) / HIDE or SHOW / INFO / DROP.
 
 ## Pixel icons
 
