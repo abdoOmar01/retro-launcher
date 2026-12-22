@@ -160,8 +160,8 @@ event's title and time.
 ## Known limits
 
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
-  Swipe down for the shade, double tap to lock, the unread badges, PORTAL, BARD and pouches
-  have only been tested on the JVM so far.
+  Swipe down for the shade, double tap to lock and the unread badges have only been tested
+  on the JVM so far.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
 - PARTY SKILLS shows shortcuts for party members only, not for every app.
