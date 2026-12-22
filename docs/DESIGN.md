@@ -52,7 +52,7 @@ and inside the border, and a hard drop shadow offset 4px right and 6px down.
 
 1. **Party** (top-left): 4 favorite apps (CONFIG > PARTY: 6 or 8). Each has a pixel icon portrait, a name, `LV n` and a level-progress bar, and a gold badge with its unread count. Six use short rows; eight (and six on its side) use two columns of tiles.
 2. **Commands** (top-right): ITEMS · MAGIC · EQUIP · STATUS · CONFIG · PORTAL.
-3. **GOLD**: unread notification count. **TIME**: clock and date; tap to open the clock app.
+3. **GOLD**: unread notification count; tap for LETTERS. **TIME**: clock and date; tap to open the clock app.
 4. **HUD**: HP = battery % (tap for the battery page), XP = steps today toward a goal (CONFIG > STEP GOAL).
 5. **Next quest**: next calendar event; tap to open the calendar.
 6. **Swipe-up hint** for ITEMS, over the sky (night, dawn, day or dusk; see Palette) and pixel mountains.
@@ -66,7 +66,8 @@ Command menus open as one large window over the top half; the dialogue box stays
 - Tap moves the cursor (blip). Tapping the selected app launches it (boot jingle + wipe to a "NOW LOADING" screen). CONFIG can switch to single-tap launch.
 - ITEMS: search ("FIND ITEM": name starts first, then later words, then initials, then anywhere; the keyboard's Go key uses the top match); select an app, then USE / EQUIP (join party, replacing the selected slot when full) / HIDE or SHOW / INFO (Android app details) / DROP (uninstall request). A `HID n` button lists hidden apps, dimmed.
 - POUCHES: a row above the ITEMS list (beside the title when on its side): ALL, each pouch, + NEW, and EDIT for the open one. The row steps aside while searching.
-- BACK closes a menu (cancel sound). Swipe up from home opens ITEMS; swipe down pulls down the notification shade.
+- BACK closes a menu (cancel sound). Swipe up from home opens ITEMS; swipe down opens LETTERS, or Android's notification shade while GOLD is off or CONFIG > SWIPE DOWN is ANDROID.
+- LETTERS (not in the command list): one inset panel per notification with the app's icon (a sealed envelope for senders outside ITEMS), its name in gold, age, title and two lines of text, in Android's order, then ONGOING. Tap unfolds (gold frame, full text, OPEN / REPLY / the notification's own buttons / DISMISS), a second tap opens; a sideways swipe dismisses. DISMISS ALL and ANDROID (the real shade) sit on top, or beside the title on its side. REPLY puts a text box on top, clear of the keyboard; BACK leaves the reply first.
 - Double tap on the sky (not on a window) locks the phone, if CONFIG > DOUBLE TAP is LOCK and the lock accessibility service is on.
 - Long-press any app for a small window with USE / EQUIP (or REMOVE for party members) / HIDE or SHOW / INFO / DROP, and POUCH.
 - Swipe left, or the PORTAL command, opens PORTAL; swipe right, Back or Home returns.

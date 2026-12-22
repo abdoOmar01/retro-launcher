@@ -37,6 +37,7 @@ class SettingsStore(private val context: Context) {
         val partySize = intPreferencesKey("party_size")
         val doubleTapLock = booleanPreferencesKey("double_tap_lock")
         val bard = booleanPreferencesKey("bard")
+        val letters = booleanPreferencesKey("letters")
         val party = stringPreferencesKey("party")
         val hidden = stringPreferencesKey("hidden")
         val widgets = stringPreferencesKey("widgets")
@@ -81,6 +82,7 @@ class SettingsStore(private val context: Context) {
             partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
             doubleTapLock = this[Keys.doubleTapLock] ?: false,
             bard = this[Keys.bard] ?: true,
+            letters = this[Keys.letters] ?: true,
         ),
         party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
@@ -107,6 +109,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.partySize] = next.partySize
             p[Keys.doubleTapLock] = next.doubleTapLock
             p[Keys.bard] = next.bard
+            p[Keys.letters] = next.letters
         }
     }
 

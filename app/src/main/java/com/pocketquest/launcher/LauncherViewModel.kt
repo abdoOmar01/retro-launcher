@@ -32,12 +32,14 @@ import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.ItemAction
+import com.pocketquest.launcher.model.Letter
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Reply
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Sky
@@ -61,7 +63,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -151,6 +155,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             GoldCounter.byApp.collect { byApp -> _state.update { it.copy(hud = it.hud.copy(goldByApp = byApp)) } }
         }
+        // Notifications are read only while LETTERS is open, however it was opened or closed.
+        viewModelScope.launch {
+            _state.map { it.menu == Menu.LETTERS }.distinctUntilChanged().collectLatest { open ->
+                if (open) GoldListenerService.changes.collect { showLetters(withContext(Dispatchers.IO) { GoldListenerService.letters() }) }
+            }
+        }
         viewModelScope.launch { torch.on.collect { on -> _state.update { it.copy(torchOn = on) } } }
         viewModelScope.launch {
             while (isActive) {
@@ -212,6 +222,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onLockFailed() {
         sfx(Sfx.CANCEL)
         say("The lock spell fizzled. Is double tap to lock still on in Android's settings?")
+    }
+
+    fun onLetterFailed() {
+        sfx(Sfx.CANCEL)
+        say("The letter crumbled. It may be gone, or leads nowhere.")
+    }
+
+    /** The answer was not sent: gives it back to the player while its letter is still there. */
+    fun onReplyFailed(key: String, text: String) {
+        sfx(Sfx.CANCEL)
+        _state.update { s -> if (s.reply == null && s.letters.orEmpty().any { it.key == key }) s.copy(reply = Reply(key, text)) else s }
+        say("The raven came back. Your reply was not sent.")
     }
 
     fun onNothingToHandle() {
@@ -325,9 +347,48 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             UiEvent.TapHp -> tapHp()
             UiEvent.SwipeDown -> {
+                val s = _state.value
+                // Without notification access there is nothing to list, so Android's shade steps in.
+                if (s.settings.letters && s.hud.gold != null) {
+                    openMenu(Menu.LETTERS)
+                } else {
+                    sfx(Sfx.BLIP)
+                    send(Effect.ExpandNotifications)
+                }
+            }
+            UiEvent.OpenShade -> {
                 sfx(Sfx.BLIP)
                 send(Effect.ExpandNotifications)
             }
+            is UiEvent.SetLetters -> changeSettings(
+                when {
+                    !event.on -> "Swipe down now opens Android's own shade."
+                    _state.value.hud.gold == null -> "Swipe down opens LETTERS once GOLD is turned on."
+                    else -> "Swipe down now opens LETTERS."
+                },
+            ) { it.copy(letters = event.on) }
+            is UiEvent.TapLetter -> tapLetter(event.key)
+            is UiEvent.HoldLetter -> unfoldLetter(event.key, haptic = true)
+            is UiEvent.OpenLetter -> letter(event.key)?.let(::openLetter)
+            is UiEvent.PressLetterAction -> {
+                sfx(Sfx.SELECT)
+                say("You chose ${event.action.title}.")
+                send(Effect.PressLetterAction(event.key, event.action))
+            }
+            is UiEvent.DismissLetter -> letter(event.key)?.let { l ->
+                dismissLetters(listOf(l), "The letter from ${letterSender(l)} is gone.")
+            }
+            UiEvent.DismissAllLetters -> {
+                val going = _state.value.shownLetters.orEmpty().filter { !it.ongoing }
+                if (going.isNotEmpty()) dismissLetters(going, if (going.size == 1) "1 letter cleared away." else "${going.size} letters cleared away.")
+            }
+            is UiEvent.StartReply -> letter(event.key)?.let { l ->
+                sfx(Sfx.SELECT)
+                _state.update { it.copy(letterCursor = l.key, reply = Reply(l.key)) }
+                say("What will you answer?")
+            }
+            is UiEvent.EditReply -> _state.update { it.copy(reply = it.reply?.copy(draft = event.text)) }
+            UiEvent.SendReply -> sendReply()
             UiEvent.AdvanceDialogue -> advanceDialogue()
             UiEvent.OpenPortal -> openPortal()
             UiEvent.ClosePortal -> closePortal()
@@ -423,6 +484,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 Menu.EQUIP -> "Change your gear: window color, sky, CRT filter and icon style."
                 Menu.STATUS -> "Your vital signs, read from the phone."
                 Menu.CONFIG -> "Adjust how this world behaves."
+                Menu.LETTERS -> lettersLine()
             },
         )
     }
@@ -442,6 +504,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 sfx(Sfx.CANCEL)
                 _state.update { it.copy(actionTarget = null) }
                 say(if (s.menu == null) greeting() else "Back to ${s.menu.name}.", greeting = s.menu == null)
+            }
+            s.reply != null -> {
+                sfx(Sfx.CANCEL)
+                _state.update { it.copy(reply = null) }
+                say("The reply was left unwritten.")
             }
             s.menu != null -> {
                 sfx(Sfx.CANCEL)
@@ -607,10 +674,105 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun tapGold() {
-        val gold = _state.value.hud.gold
-        sfx(Sfx.SELECT)
-        if (gold == null) guideToNotificationAccess() else say(goldLine(gold))
+        if (_state.value.hud.gold != null) {
+            openMenu(Menu.LETTERS)
+        } else {
+            sfx(Sfx.SELECT)
+            guideToNotificationAccess()
+        }
     }
+
+    // ---- LETTERS (notifications) --------------------------------------------------------------
+
+    private fun showLetters(letters: List<Letter>) {
+        val s = _state.value
+        if (s.menu != Menu.LETTERS) return
+        val keys = letters.map { it.key }.toSet()
+        val replyLost = s.reply != null && s.reply.key !in keys
+        _state.update {
+            it.copy(
+                letters = letters,
+                letterCursor = it.letterCursor?.takeIf { key -> key in keys },
+                reply = it.reply?.takeIf { r -> r.key in keys },
+            )
+        }
+        if (replyLost) say("That letter is gone, so your reply was not sent.")
+    }
+
+    private fun letter(key: String): Letter? = _state.value.letters?.firstOrNull { it.key == key }
+
+    private fun letterSender(letter: Letter): String = (_state.value.appOf(letter)?.label ?: letter.appName).uppercase()
+
+    private fun lettersLine(): String {
+        val s = _state.value
+        val gold = s.hud.gold ?: 0
+        if (gold == 0) return goldLine(0)
+        return goldLine(gold) + if (s.settings.singleTapLaunch) " Hold one to unfold it." else " Tap to unfold, again to open."
+    }
+
+    private fun tapLetter(key: String) {
+        val s = _state.value
+        val letter = letter(key) ?: return
+        val unfolded = s.letterCursor == key
+        when {
+            letter.canOpen && (s.settings.singleTapLaunch || unfolded) -> openLetter(letter)
+            unfolded -> {
+                sfx(Sfx.CANCEL)
+                _state.update { it.copy(letterCursor = null) }
+            }
+            else -> unfoldLetter(key)
+        }
+    }
+
+    private fun unfoldLetter(key: String, haptic: Boolean = false) {
+        val letter = letter(key) ?: return
+        sfx(Sfx.BLIP, haptic = haptic)
+        _state.update { it.copy(letterCursor = key) }
+        say("A letter from ${letterSender(letter)}." + if (letter.canOpen && !_state.value.settings.singleTapLaunch) " Tap again to open it." else "")
+    }
+
+    /** Not a launch: reading a letter earns the app no level. */
+    private fun openLetter(letter: Letter) {
+        sfx(Sfx.BOOT, haptic = true)
+        val sender = letterSender(letter)
+        _state.update { it.home() }
+        say("You followed the letter to $sender. Welcome back, hero.")
+        send(Effect.OpenLetter(letter.key))
+    }
+
+    private fun dismissLetters(letters: List<Letter>, message: String) {
+        val keys = letters.filter { !it.ongoing }.map { it.key }.toSet()
+        if (keys.isEmpty() || !GoldListenerService.dismiss(keys)) {
+            sfx(Sfx.CANCEL)
+            say("This letter won't be moved.")
+            return
+        }
+        sfx(Sfx.CANCEL)
+        // Gone at once here; Android confirms a moment later.
+        _state.update { s ->
+            s.copy(
+                letters = s.letters?.filter { it.key !in keys },
+                letterCursor = s.letterCursor?.takeIf { it !in keys },
+                reply = s.reply?.takeIf { it.key !in keys },
+            )
+        }
+        say(message)
+    }
+
+    private fun sendReply() {
+        val reply = _state.value.reply ?: return
+        if (reply.draft.isBlank()) {
+            sfx(Sfx.CANCEL)
+            say("An empty scroll? Write something first.")
+            return
+        }
+        sfx(Sfx.CAST, haptic = true)
+        _state.update { it.copy(reply = null) }
+        say("Your reply is on its way.")
+        send(Effect.SendReply(reply.key, reply.draft.trim()))
+    }
+
+    // ---- BARD ---------------------------------------------------------------------------------
 
     private fun guideToNotificationAccess() {
         if (goldGuideShowing) {
@@ -929,7 +1091,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Kept to about 70 characters a page so each fits the dialogue box on small screens. */
     private fun goldGuidePages(): List<String> = buildList {
         add("Notification access lets GOLD count and BARD hear songs.")
-        add("Only counts and the song title are used. None is kept.")
+        add("LETTERS reads them only while it is open. None is kept.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Android 13+ locks notification access for apps installed from a downloaded file.
             add("Switch greyed out? Android locks it for apps from a file.")

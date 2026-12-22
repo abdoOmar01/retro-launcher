@@ -137,6 +137,9 @@ class MainActivity : ComponentActivity() {
             Effect.OpenClock -> start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
             Effect.OpenBattery -> if (!tryStart(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))) start(Intent(Settings.ACTION_SETTINGS))
             Effect.ExpandNotifications -> if (!expandNotifications()) LockService.openShade()
+            is Effect.OpenLetter -> if (!GoldListenerService.open(this, effect.key)) vm.onLetterFailed()
+            is Effect.PressLetterAction -> if (!GoldListenerService.press(this, effect.key, effect.action)) vm.onLetterFailed()
+            is Effect.SendReply -> if (!GoldListenerService.reply(this, effect.key, effect.text)) vm.onReplyFailed(effect.key, effect.text)
             Effect.LockScreen -> if (!LockService.lock()) vm.onLockFailed()
             Effect.OpenAccessibilitySettings -> start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             is Effect.AskForWidget -> try {

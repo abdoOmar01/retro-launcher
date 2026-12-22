@@ -91,8 +91,9 @@ change is an old-style debug build, signed with a different key, so:
 
 - Upload the `.aab`, not the APK, and use Play App Signing.
 - Google reviews apps that use notification access and physical activity data. Expect to
-  explain in the Play Console why the app needs them: GOLD counts unread notifications, XP
-  counts steps. Neither leaves the phone.
+  explain in the Play Console why the app needs them: GOLD counts unread notifications and
+  LETTERS shows them, with their buttons and replies; XP counts steps. None of it leaves the
+  phone, except a reply, which goes to the app that posted the notification.
 - The Data safety form: the app has no internet permission and collects or shares no data.
 - Play installs don't hit the "restricted settings" lock or the Play Protect warning, which
   only apply to apps installed from a file.

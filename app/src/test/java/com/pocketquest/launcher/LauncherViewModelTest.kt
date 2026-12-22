@@ -1,6 +1,7 @@
 package com.pocketquest.launcher
 
 import android.app.Application
+import android.app.Notification
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -20,6 +21,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.pocketquest.launcher.data.SettingsStore
+import com.pocketquest.launcher.hud.GoldListenerService
+import com.pocketquest.launcher.hud.PhoneNotifications
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Bard
@@ -30,6 +33,7 @@ import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Reply
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Spell
@@ -49,6 +53,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -91,7 +96,7 @@ class PhoneWidgetHost : ShadowAppWidgetHost() {
 
 /** Drives the real ViewModel (real DataStore, Robolectric's Android services). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], shadows = [ProfileWidgetManager::class, PhoneWidgetHost::class])
+@Config(sdk = [35], shadows = [ProfileWidgetManager::class, PhoneWidgetHost::class, PhoneNotifications::class])
 class LauncherViewModelTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -122,6 +127,7 @@ class LauncherViewModelTest {
      */
     @After fun tearDown() {
         scope.cancel()
+        mailbox?.onListenerDisconnected()
         PhoneWidgetHost.ids.clear()
         finishSaves()
         // Stop this test's ViewModels so they don't keep working during later tests.
@@ -573,6 +579,120 @@ class LauncherViewModelTest {
                 .build(),
         )
         return controller
+    }
+
+    // ---- LETTERS ----
+
+    private var mailbox: GoldListenerService? = null
+
+    /** Turns notification access on, with these notifications waiting; returns their keys. */
+    private fun mail(vararg titles: String): List<String> {
+        val service = Robolectric.buildService(GoldListenerService::class.java).create().get()
+        mailbox = service
+        val keys = titles.mapIndexed { i, title ->
+            val open = android.app.PendingIntent.getActivity(app, i, android.content.Intent("open"), android.app.PendingIntent.FLAG_IMMUTABLE)
+            shadowOf(service).addActiveNotification(
+                "com.example.mail", i, Notification.Builder(app, "c").setContentTitle(title).setContentText("Text").setContentIntent(open).build(),
+            )
+        }
+        service.onListenerConnected()
+        return keys
+    }
+
+    private fun openLetters(vararg titles: String): Pair<LauncherViewModel, List<String>> {
+        val keys = mail(*titles)
+        val vm = newVm()
+        vm.waitFor("GOLD") { !it.loading && it.hud.gold == titles.size }
+        vm.onEvent(UiEvent.SwipeDown)
+        assertEquals(Menu.LETTERS, vm.state.value.menu)
+        vm.waitFor("letters") { it.letters?.size == titles.size }
+        return vm to keys
+    }
+
+    @Test fun `with access a swipe down opens LETTERS, which forgets them when it closes`() {
+        val (vm, _) = openLetters("One", "Two")
+        assertTrue(vm.state.value.message, vm.state.value.message.startsWith("2 letters await you."))
+        vm.onEvent(UiEvent.Back)
+        assertNull(vm.state.value.menu)
+        assertNull(vm.state.value.letters)
+        // New mail while the window is closed is counted, not read.
+        mailbox!!.onNotificationPosted(null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(vm.state.value.letters)
+        vm.onEvent(UiEvent.TapGold)
+        vm.waitFor("letters by GOLD") { it.menu == Menu.LETTERS && it.letters?.size == 2 }
+    }
+
+    @Test fun `CONFIG can give the swipe back to Android, and LETTERS has a button for it`() {
+        val (vm, _) = openLetters("One")
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.OpenShade)
+        vm.onEvent(UiEvent.Back)
+        vm.onEvent(UiEvent.SetLetters(false))
+        vm.onEvent(UiEvent.SwipeDown)
+        assertNull(vm.state.value.menu)
+        vm.waitFor("shade twice") { effects.size == 2 }
+        assertEquals(listOf<Effect>(Effect.ExpandNotifications, Effect.ExpandNotifications), effects)
+        finishSaves()
+        val again = newVm()
+        again.waitFor("saved setting") { !it.loading && !it.settings.letters }
+        again.onEvent(UiEvent.SetLetters(true)) // the saved settings are shared by all tests
+    }
+
+    @Test fun `the first tap unfolds a letter, the second opens it`() {
+        val (vm, keys) = openLetters("One", "Two")
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.TapLetter(keys[1]))
+        assertEquals(keys[1], vm.state.value.letterCursor)
+        vm.onEvent(UiEvent.TapLetter(keys[1]))
+        vm.waitFor("opened") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.OpenLetter(keys[1])), effects)
+        assertNull(vm.state.value.menu)
+    }
+
+    @Test fun `letters are dismissed one by one or all at once`() {
+        val (vm, keys) = openLetters("One", "Two", "Three")
+        vm.onEvent(UiEvent.DismissLetter(keys[0]))
+        assertEquals(keys.drop(1).toSet(), vm.state.value.letters!!.map { it.key }.toSet())
+        assertEquals(2, mailbox!!.activeNotifications.size)
+        vm.onEvent(UiEvent.DismissAllLetters)
+        assertEquals("2 letters cleared away.", vm.state.value.message)
+        assertTrue(vm.state.value.letters!!.isEmpty())
+        assertEquals(0, mailbox!!.activeNotifications.size)
+    }
+
+    @Test fun `a reply is sent, comes back when that fails, and Back leaves it before the window`() {
+        val (vm, keys) = openLetters("One")
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.StartReply(keys[0]))
+        vm.onEvent(UiEvent.SendReply) // nothing written yet
+        assertEquals(Reply(keys[0]), vm.state.value.reply)
+        vm.onEvent(UiEvent.EditReply(" On my way "))
+        vm.onEvent(UiEvent.SendReply)
+        assertNull(vm.state.value.reply)
+        vm.waitFor("sent") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.SendReply(keys[0], "On my way")), effects)
+
+        vm.onReplyFailed(keys[0], "On my way")
+        assertEquals(Reply(keys[0], "On my way"), vm.state.value.reply)
+        vm.onEvent(UiEvent.Back)
+        assertNull(vm.state.value.reply)
+        assertEquals(Menu.LETTERS, vm.state.value.menu)
+    }
+
+    @Test fun `a letter that vanishes takes its reply with it, and says so`() {
+        val (vm, keys) = openLetters("One", "Two")
+        vm.onEvent(UiEvent.StartReply(keys[0]))
+        vm.onEvent(UiEvent.EditReply("Hel"))
+        mailbox!!.cancelNotification(keys[0])
+        mailbox!!.onNotificationRemoved(null)
+        vm.waitFor("one letter") { it.letters?.size == 1 }
+        assertNull(vm.state.value.reply)
+        assertNull(vm.state.value.letterCursor)
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("not sent"))
     }
 
     // ---- POUCHES ----

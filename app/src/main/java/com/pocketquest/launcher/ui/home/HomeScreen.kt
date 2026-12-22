@@ -485,7 +485,7 @@ private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp?
     ) {
         // With no fixed height the rows share the window's height (landscape).
         val row = Modifier.fillMaxWidth().then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier.weight(1f).heightIn(min = 24.dp))
-        Menu.entries.forEach { menu ->
+        Menu.entries.filter { it.command }.forEach { menu ->
             CommandRow(menu.name, selected = current == menu, row) { onEvent(UiEvent.OpenMenu(menu)) }
         }
         CommandRow("PORTAL", selected = false, row) { onEvent(UiEvent.OpenPortal) }

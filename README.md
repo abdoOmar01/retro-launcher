@@ -34,6 +34,9 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 <td align="center" width="33%"><img src="docs/screenshots/40-bard.png" alt="BARD: the song that is playing, with its buttons, on the home screen"><br><b>BARD</b></td>
 <td align="center" width="33%"><img src="docs/screenshots/45-pouch.png" alt="POUCHES: a folder of travel apps in ITEMS"><br><b>POUCHES</b></td>
 </tr>
+<tr>
+<td align="center" width="33%"><img src="docs/screenshots/61-letters.png" alt="LETTERS: notifications in 16-bit style, one unfolded with its buttons"><br><b>LETTERS</b></td>
+</tr>
 </table>
 
 It works on its side too:
@@ -47,6 +50,7 @@ It works on its side too:
   calendar event. Each one is optional.
 - **A portal to full color**: swipe left and the 16-bit world breaks into pixels and resolves
   into your real Android widgets, on your own wallpaper.
+- **Notifications in 16-bit style**: swipe down to read, answer and dismiss them as letters.
 - **Music controls**: a bard shows the song that is playing.
 - **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
@@ -79,13 +83,18 @@ It works on its side too:
   or always night), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG**: sound, haptics, one or two taps to open, motion, search keyboard, party size,
-  double tap to lock, BARD, turn with the phone, step goal, set as home app.
+  double tap to lock, what a swipe down opens, BARD, turn with the phone, step goal, set as home app.
 - **PORTAL**: a full-color screen for other apps' widgets, on your wallpaper. **Add widget** lists
   them by app; Android asks once whether Pocket Quest may show them. Hold a widget to resize,
   move, set up or remove it. Swipe right, 16-BIT, Back or Home returns.
 - **BARD**: the song that is playing, with previous, play and next; tap it to open the player.
   It uses the same access as GOLD. Shown on the home screen where there is room, and in STATUS.
-- **Gestures**: swipe up for ITEMS, swipe left for PORTAL, swipe down for the notification shade, and (when turned on)
+- **LETTERS**: your notifications, once GOLD is on. Swipe down on the home screen or tap GOLD. Tap
+  a letter to unfold it, tap again to open it; hold unfolds it too. Unfolded, it has OPEN, REPLY
+  (for messages), the notification's own buttons and DISMISS; swiping it sideways also dismisses
+  it. Ongoing ones (navigation, downloads) are listed last. **ANDROID** opens the phone's own
+  shade, with Wi-Fi and the rest. CONFIG > SWIPE DOWN > ANDROID gives the swipe back to it.
+- **Gestures**: swipe up for ITEMS, swipe left for PORTAL, swipe down for LETTERS (or, while GOLD is off, Android's notification shade), and (when turned on)
   double tap the sky to lock the phone. Tap TIME for the clock app, HP for the battery page.
 - **Less motion**: CONFIG > MOTION > LESS (or Android's "Remove animations", which AUTO follows)
   shows text at once and stops the blinking, bobbing, twinkling, the launch wipe and PORTAL's pixels.
@@ -151,8 +160,10 @@ Every push builds a debug APK: open the latest green **Android** run in the
 ## Privacy
 
 Nothing leaves the phone; the app has no internet permission. GOLD uses notification access
-only to count unread notifications (in total, and per app for the badges on party members),
-never to read them. BARD uses the same access to show the title and artist of the song that is
+to count unread notifications (in total, and per app for the badges on party members).
+LETTERS uses it to show them: what they say is read only while that window is open, kept in
+memory until it closes, and never stored. A reply goes to the app that sent the notification,
+which delivers it. BARD uses the same access to show the title and artist of the song that is
 playing, which are not stored. Widgets belong to their own apps, and those may go online. The
 calendar is read only for the next
 event's title and time.
@@ -160,14 +171,20 @@ event's title and time.
 ## Known limits
 
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
-  Swipe down for the shade, double tap to lock and the unread badges have only been tested
+  LETTERS, swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
 - PARTY SKILLS shows shortcuts for party members only, not for every app.
 - Text follows the phone's font size up to 1.3x normal. The home screen is one fixed screen of
   windows, so larger settings are held at 1.3x; at large sizes ITEMS switches to one column.
-- Swipe down uses the same call other launchers use to open the notification shade; a phone
+- Android doesn't let apps restyle its notification shade. LETTERS is a window of the launcher:
+  a swipe from the very top edge, or inside another app, still opens Android's shade, and
+  pop-up notifications keep Android's look.
+- LETTERS shows text only, no pictures or custom layouts. Android 15 and later may hide
+  sensitive text, such as login codes, from it. Characters the pixel fonts lack appear in the
+  phone's font.
+- Opening Android's shade uses the same call other launchers use to open the notification shade; a phone
   that refuses it falls back to the double tap to lock service if that is on, and otherwise
   does nothing.
 - PORTAL's widgets keep their own look; they are not pixelated, because small text would become
@@ -206,7 +223,7 @@ app/src/main/java/com/pocketquest/launcher/
   LauncherViewModel.kt     all launcher behavior: taps, menus, party, messages, HUD
   model/                   UI state, events, leveling
   data/                    installed apps (LauncherApps), saved settings (DataStore)
-  hud/                     battery, steps, GOLD notification counter, BARD, calendar, flashlight
+  hud/                     battery, steps, GOLD notification counter, LETTERS, BARD, calendar, flashlight
   widgets/                 hosts other apps' widgets for PORTAL
   pixel/                   icon pixelation, PORTAL's mosaic frames, hand-drawn sprites, icon cache
   audio/                   chiptune generator and player

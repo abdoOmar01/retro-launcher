@@ -112,6 +112,7 @@ fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier, w
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val pouchesHere = wide && menu == Menu.ITEMS
             Txt(menu.name, Retro.label(14.sp, Retro.Gold), (if (pouchesHere) Modifier else Modifier.weight(1f)).semantics { heading() })
+            if (wide && menu == Menu.LETTERS) LetterButtons(state, onEvent)
             if (pouchesHere) Box(Modifier.weight(1f)) { Pouches(state, onEvent) }
             RetroButton("BACK", size = 10.sp) { onEvent(UiEvent.Back) }
         }
@@ -121,6 +122,7 @@ fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier, w
             Menu.EQUIP -> EquipMenu(state, onEvent)
             Menu.STATUS -> StatusMenu(state, onEvent)
             Menu.CONFIG -> ConfigMenu(state, onEvent)
+            Menu.LETTERS -> LettersMenu(state, onEvent, buttons = !wide)
         }
     }
 }
@@ -669,6 +671,9 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         }
         ToggleRow("DOUBLE TAP", "Double tap the sky", listOf("LOCK" to s.doubleTapLock, "OFF" to !s.doubleTapLock)) {
             onEvent(UiEvent.SetDoubleTapLock(it == 0))
+        }
+        ToggleRow("SWIPE DOWN", "On the home screen", listOf("LETTERS" to s.letters, "ANDROID" to !s.letters)) {
+            onEvent(UiEvent.SetLetters(it == 0))
         }
         ToggleRow("BARD", "The song that is playing", listOf("ON" to s.bard, "OFF" to !s.bard)) { onEvent(UiEvent.SetBard(it == 0)) }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
