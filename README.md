@@ -29,6 +29,11 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 <td align="center" width="33%"><img src="docs/screenshots/07-status.png" alt="STATUS: battery, steps, unread count and recent apps"><br><b>STATUS</b></td>
 <td align="center" width="33%"><img src="docs/screenshots/08-config.png" alt="CONFIG: sound, motion, party size and more"><br><b>CONFIG</b></td>
 </tr>
+<tr>
+<td align="center" width="33%"><img src="docs/screenshots/51-portal.png" alt="PORTAL: full-color Android widgets on the phone's wallpaper"><br><b>PORTAL</b> (sample widgets)</td>
+<td align="center" width="33%"><img src="docs/screenshots/40-bard.png" alt="BARD: the song that is playing, with its buttons, on the home screen"><br><b>BARD</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/45-pouch.png" alt="POUCHES: a folder of travel apps in ITEMS"><br><b>POUCHES</b></td>
+</tr>
 </table>
 
 It works on its side too:
@@ -40,6 +45,10 @@ It works on its side too:
 - **Apps that level up**: party members gain levels the more you open them.
 - **A home screen that is a HUD**: battery, steps, unread notifications and your next
   calendar event. Each one is optional.
+- **A portal to full color**: swipe left and the 16-bit world breaks into pixels and resolves
+  into your real Android widgets, on your own wallpaper.
+- **Music controls**: a bard shows the song that is playing.
+- **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
 - **Your colors**: six window colors, a sky that follows the time of day, an optional CRT
   filter, and pixel or original icons.
@@ -60,6 +69,9 @@ It works on its side too:
   (Android's uninstall prompt). **HID n** shows hidden apps, where SHOW brings one back. Swipe
   up on the home screen to open it; the keyboard comes up ready (CONFIG > SEARCH > LIST to
   start on the list).
+- **POUCHES**: folders in ITEMS. **+ NEW** makes one; hold an app and tap POUCH to put it in or
+  take it out. An app can be in several pouches and always stays in ALL. EDIT renames or deletes
+  the open pouch. Search looks through everything.
 - **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer), and
   **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
@@ -67,11 +79,16 @@ It works on its side too:
   or always night), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG**: sound, haptics, one or two taps to open, motion, search keyboard, party size,
-  double tap to lock, turn with the phone, step goal, set as home app.
-- **Gestures**: swipe up for ITEMS, swipe down for the notification shade, and (when turned on)
+  double tap to lock, BARD, turn with the phone, step goal, set as home app.
+- **PORTAL**: a full-color screen for other apps' widgets, on your wallpaper. **Add widget** lists
+  them by app; Android asks once whether Pocket Quest may show them. Hold a widget to resize,
+  move, set up or remove it. Swipe right, 16-BIT, Back or Home returns.
+- **BARD**: the song that is playing, with previous, play and next; tap it to open the player.
+  It uses the same access as GOLD. Shown on the home screen where there is room, and in STATUS.
+- **Gestures**: swipe up for ITEMS, swipe left for PORTAL, swipe down for the notification shade, and (when turned on)
   double tap the sky to lock the phone. Tap TIME for the clock app, HP for the battery page.
 - **Less motion**: CONFIG > MOTION > LESS (or Android's "Remove animations", which AUTO follows)
-  shows text at once and stops the blinking, bobbing, twinkling and the launch wipe.
+  shows text at once and stops the blinking, bobbing, twinkling, the launch wipe and PORTAL's pixels.
 - **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
   HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
 - **HUD**: HP = battery, XP = steps today (toward CONFIG's step goal), GOLD = unread
@@ -135,14 +152,16 @@ Every push builds a debug APK: open the latest green **Android** run in the
 
 Nothing leaves the phone; the app has no internet permission. GOLD uses notification access
 only to count unread notifications (in total, and per app for the badges on party members),
-never to read them. The calendar is read only for the next
+never to read them. BARD uses the same access to show the title and artist of the song that is
+playing, which are not stored. Widgets belong to their own apps, and those may go online. The
+calendar is read only for the next
 event's title and time.
 
 ## Known limits
 
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
-  Swipe down for the shade, double tap to lock and the unread badges have only been tested
-  on the JVM so far.
+  Swipe down for the shade, double tap to lock, the unread badges, PORTAL, BARD and pouches
+  have only been tested on the JVM so far.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
 - PARTY SKILLS shows shortcuts for party members only, not for every app.
@@ -151,7 +170,11 @@ event's title and time.
 - Swipe down uses the same call other launchers use to open the notification shade; a phone
   that refuses it falls back to the double tap to lock service if that is on, and otherwise
   does nothing.
-- Not yet: widgets.
+- PORTAL's widgets keep their own look; they are not pixelated, because small text would become
+  unreadable. Moving them is by buttons, not by dragging.
+- Android doesn't let apps read the wallpaper, so in PORTAL's opening it is uncovered block by
+  block instead of being pixelated itself.
+- On short screens with large text BARD only shows in STATUS.
 
 ## Build it yourself
 
@@ -183,10 +206,11 @@ app/src/main/java/com/pocketquest/launcher/
   LauncherViewModel.kt     all launcher behavior: taps, menus, party, messages, HUD
   model/                   UI state, events, leveling
   data/                    installed apps (LauncherApps), saved settings (DataStore)
-  hud/                     battery, steps, GOLD notification counter, calendar, flashlight
-  pixel/                   icon pixelation pipeline, hand-drawn sprites, icon cache
+  hud/                     battery, steps, GOLD notification counter, BARD, calendar, flashlight
+  widgets/                 hosts other apps' widgets for PORTAL
+  pixel/                   icon pixelation, PORTAL's mosaic frames, hand-drawn sprites, icon cache
   audio/                   chiptune generator and player
-  ui/                      Compose: theme, windows, home screen, menus
+  ui/                      Compose: theme, windows, home screen, menus, PORTAL
 app/src/test/              unit tests, Robolectric screen and ViewModel tests
 mockup/                    Phase 1 HTML mockup (open mockup/index.html)
 docs/DESIGN.md             design spec

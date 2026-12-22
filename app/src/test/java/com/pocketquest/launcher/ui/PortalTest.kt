@@ -130,7 +130,7 @@ class PortalTest {
         rule.onNodeWithText("Add widget").performClick()
         rule.onNodeWithText("16-BIT").performClick()
         assertEquals(listOf(UiEvent.PickWidget, UiEvent.ClosePortal), events)
-        snap("30-portal-empty")
+        snap("50-portal-empty")
     }
 
     @Test fun filled() {
@@ -141,14 +141,14 @@ class PortalTest {
         assertEquals(176f, widgets.sizes.getValue(1).second, 0.5f)
         rule.onNodeWithContentDescription("Remove Old notes").performClick()
         assertEquals(listOf<UiEvent>(UiEvent.RemoveWidget(99)), events)
-        snap("31-portal")
+        snap("51-portal")
     }
 
     @Test fun landscape() {
         RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
         show(base)
         rule.onNodeWithText("Old notes is gone").assertIsDisplayed()
-        snap("32-portal-landscape")
+        snap("52-portal-landscape")
     }
 
     @Test fun holdingAWidgetOpensItsSheet() {
@@ -171,7 +171,7 @@ class PortalTest {
             listOf(UiEvent.ResizeWidget(1, 4, 3), UiEvent.MoveWidget(1, 1), UiEvent.OpenWidgetSettings(1), UiEvent.RemoveWidget(1), UiEvent.Back),
             events,
         )
-        snap("33-portal-hold")
+        snap("53-portal-hold")
     }
 
     @Test fun sheetOnlyOffersWhatTheWidgetAllows() {
@@ -187,7 +187,7 @@ class PortalTest {
         rule.onNodeWithText("Forecast").assertDoesNotExist()
         rule.onNodeWithText("Weather").performClick()
         rule.onNodeWithText("2 × 1").assertIsDisplayed()
-        snap("34-portal-picker")
+        snap("54-portal-picker")
         rule.onNodeWithText("Forecast").performClick()
         assertEquals(listOf<UiEvent>(UiEvent.AddWidget(choices[1])), events)
     }
