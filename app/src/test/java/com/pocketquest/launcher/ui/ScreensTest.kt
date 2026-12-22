@@ -22,12 +22,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Sky
@@ -454,6 +456,73 @@ class ScreensTest {
         show(base)
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.3f) }
         assertTrue(events.toString(), UiEvent.OpenMenu(Menu.ITEMS) in events)
+    }
+
+    // ---- POUCHES ----
+
+    private val pouches = listOf(
+        Pouch(1, "GAMES", setOf("app.Music")),
+        Pouch(2, "Travel", setOf("app.Maps", "app.Weather", "app.Calendar", "app.Photos")),
+    )
+    private val pouched = base.copy(menu = Menu.ITEMS, pouches = pouches)
+
+    @Test fun pouchRow() {
+        show(pouched.copy(openPouch = 2))
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("Clock").assertDoesNotExist()
+        rule.onNodeWithText("GAMES").performClick()
+        rule.onNodeWithText("ALL").performClick()
+        rule.onNodeWithText("+ NEW").performClick()
+        rule.onNodeWithText("EDIT").performClick()
+        assertEquals(listOf(UiEvent.OpenPouch(1), UiEvent.OpenPouch(null), UiEvent.NewPouch(), UiEvent.ToggleEditPouch), events)
+        snap("45-pouch")
+    }
+
+    @Test fun searchLooksPastTheOpenPouch() {
+        show(pouched.copy(openPouch = 1, query = "ma"))
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("TRAVEL").assertDoesNotExist()
+    }
+
+    @Test fun pouchEditor() {
+        show(pouched.copy(openPouch = 2, editingPouch = true))
+        rule.onNodeWithContentDescription("Pouch name").performTextReplacement("TRIPS")
+        rule.onNodeWithText("DONE").performClick()
+        rule.onNodeWithText("DELETE").performClick()
+        assertEquals(listOf(UiEvent.RenamePouch(2, "TRIPS"), UiEvent.ToggleEditPouch, UiEvent.DeletePouch(2)), events)
+        snap("46-pouch-edit")
+    }
+
+    @Test fun emptyPouch() {
+        show(pouched.copy(pouches = listOf(Pouch(3, "")), openPouch = 3))
+        rule.onNodeWithText("POUCH 3").assertIsDisplayed()
+        rule.onNodeWithText("Empty. Hold an item in ALL, then tap POUCH.").assertIsDisplayed()
+    }
+
+    @Test fun choosingAPouch() {
+        val maps = Fixtures.app("Maps")
+        show(base.copy(pouches = pouches, actionTarget = maps, choosingPouch = true))
+        rule.onNodeWithText("POUCH: TRAVEL").performClick()
+        rule.onNodeWithText("GAMES").performClick()
+        rule.onNodeWithText("TRAVEL").performClick()
+        snap("47-pouch-choose")
+        assertEquals(listOf(UiEvent.ToggleChoosePouch, UiEvent.TogglePouch(maps, 1), UiEvent.TogglePouch(maps, 2)), events)
+    }
+
+    @Test fun pouchesOnItsSide() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(pouched.copy(openPouch = 2))
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("EDIT").assertIsDisplayed()
+        snap("49-pouch-landscape")
+    }
+
+    @Test fun choosingAPouchOnASmallPhoneOnItsSide() {
+        RuntimeEnvironment.setQualifiers("w700dp-h300dp-land-xhdpi")
+        show(base.copy(pouches = pouches, actionTarget = Fixtures.app("Maps"), choosingPouch = true))
+        rule.onNodeWithText("TRAVEL").assertIsDisplayed()
+        rule.onNodeWithText("MAPS").assertIsDisplayed()
+        snap("48-pouch-choose-landscape")
     }
 
     // ---- BARD: the song that is playing ----

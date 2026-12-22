@@ -2,6 +2,7 @@ package com.pocketquest.launcher.data
 
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.PlacedWidget
+import com.pocketquest.launcher.model.Pouch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,6 +30,14 @@ class SettingsCodecTest {
         assertEquals(listOf(widgets[0].copy(label = "Clock big"), widgets[1]), SettingsStore.decodeWidgets(text))
         assertEquals(widgets.drop(1), SettingsStore.decodeWidgets("x\tp\t1\t1\tl\nbroken\n" + text.lines()[1]))
         assertEquals(emptyList<PlacedWidget>(), SettingsStore.decodeWidgets(""))
+    }
+
+    @Test fun `pouches round trip, empty and unnamed ones too`() {
+        val pouches = listOf(Pouch(1, "GAMES", setOf("com.a/.Main#0", "com.b/com.b.X#10")), Pouch(4, "", emptySet()))
+        assertEquals(pouches, SettingsStore.decodePouches(SettingsStore.encodePouches(pouches)))
+        assertEquals("A B", SettingsStore.decodePouches(SettingsStore.encodePouches(listOf(Pouch(2, "A\tB")))).single().name)
+        assertEquals(emptyList<Pouch>(), SettingsStore.decodePouches(""))
+        assertEquals(emptyList<Pouch>(), SettingsStore.decodePouches("x\tNOPE\tk"))
     }
 
     @Test fun `key lists round trip and blank lines are dropped`() {

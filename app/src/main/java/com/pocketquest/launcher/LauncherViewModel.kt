@@ -36,6 +36,7 @@ import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.PlacedWidget
+import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
@@ -130,6 +131,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         itemCursor = s.itemCursor?.takeIf { it in byKey },
                         actionTarget = s.actionTarget?.let { byKey[it.key] },
                         widgets = firstWidgets ?: s.widgets,
+                        pouches = if (s.loading) snap.pouches else s.pouches,
                     )
                 }
                 refreshBard()
@@ -185,7 +187,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (alreadyShowing) sfx(Sfx.UNWARP)
             _state.update { it.copy(portalOpen = false, portalInstant = !alreadyShowing, pickingWidget = false, heldWidget = null) }
         }
-        _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false) }
+        _state.update { it.home() }
         say(greeting(), greeting = true)
     }
 
@@ -226,7 +228,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.LongPress -> {
                 sfx(Sfx.SELECT, haptic = true)
                 val slot = _state.value.party.indexOfFirst { it.key == event.app.key }
-                _state.update { it.copy(actionTarget = event.app, partyCursor = if (slot >= 0) slot else it.partyCursor) }
+                _state.update { it.copy(actionTarget = event.app, choosingPouch = false, partyCursor = if (slot >= 0) slot else it.partyCursor) }
                 say("What will you do with ${event.app.displayName}?")
             }
             is UiEvent.OpenMenu -> openMenu(event.menu)
@@ -234,6 +236,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.Act -> act(event.action, event.app)
             is UiEvent.Query -> _state.update { it.copy(query = event.text, itemCursor = null) }
             UiEvent.ToggleShowHidden -> toggleShowHidden()
+            is UiEvent.OpenPouch -> openPouch(event.id)
+            is UiEvent.NewPouch -> newPouch(event.app)
+            UiEvent.ToggleEditPouch -> {
+                sfx(Sfx.SELECT)
+                _state.update { it.copy(editingPouch = !it.editingPouch) }
+            }
+            is UiEvent.RenamePouch -> savePouches(
+                _state.value.pouches.map { p ->
+                    if (p.id == event.id) p.copy(name = event.name.replace('\n', ' ').take(Pouch.MAX_NAME)) else p
+                },
+            )
+            is UiEvent.DeletePouch -> {
+                val name = _state.value.pouches.firstOrNull { it.id == event.id }?.displayName ?: return
+                sfx(Sfx.CANCEL)
+                savePouches(_state.value.pouches.filter { it.id != event.id })
+                _state.update { it.copy(openPouch = null, editingPouch = false) }
+                say("$name is no more. Its items are still in the bag.")
+            }
+            UiEvent.ToggleChoosePouch -> {
+                sfx(Sfx.SELECT)
+                _state.update { it.copy(choosingPouch = !it.choosingPouch) }
+            }
+            is UiEvent.TogglePouch -> togglePouch(event.app, event.id)
             UiEvent.UseTopResult -> useTopResult()
             is UiEvent.SetSearchKeyboard -> changeSettings(
                 if (event.on) "ITEMS now opens ready to type." else "ITEMS now opens on the list.",
@@ -389,7 +414,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun openMenu(menu: Menu) {
         sfx(Sfx.SELECT)
         armedSlot = -1
-        _state.update { it.copy(menu = menu, itemCursor = null, query = "", actionTarget = null, showHidden = false) }
+        _state.update { it.home().copy(menu = menu) }
         if (menu == Menu.MAGIC) refreshSkills()
         say(
             when (menu) {
@@ -409,6 +434,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             s.heldWidget != null -> _state.update { it.copy(heldWidget = null) }
             s.pickingWidget -> _state.update { it.copy(pickingWidget = false) }
             s.portalOpen -> closePortal()
+            s.actionTarget == null && s.editingPouch -> {
+                sfx(Sfx.CANCEL)
+                _state.update { it.copy(editingPouch = false) }
+            }
             s.actionTarget != null -> {
                 sfx(Sfx.CANCEL)
                 _state.update { it.copy(actionTarget = null) }
@@ -416,7 +445,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             s.menu != null -> {
                 sfx(Sfx.CANCEL)
-                _state.update { it.copy(menu = null, itemCursor = null, query = "", showHidden = false) }
+                _state.update { it.home() }
                 say(greeting(), greeting = true)
             }
         }
@@ -475,6 +504,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val show = !s.showHidden
         _state.update { it.copy(showHidden = show, itemCursor = null) }
         say(if (show) "Showing $n hidden ${if (n == 1) "item" else "items"}. Pick one and SHOW to bring it back." else "Hidden items tucked away again.")
+    }
+
+    private fun openPouch(id: Int?) {
+        sfx(Sfx.BLIP)
+        _state.update { it.copy(openPouch = id, editingPouch = false, itemCursor = null) }
+        val s = _state.value
+        val n = s.filteredApps.size
+        val what = if (n == 1) "1 item" else "$n items"
+        val pouch = s.pouches.firstOrNull { it.id == id }
+        say(
+            when {
+                pouch == null -> "Your bag holds $what."
+                n == 0 -> "${pouch.displayName} is empty. Hold an item in the bag, then tap POUCH."
+                else -> "${pouch.displayName} holds $what."
+            },
+        )
+    }
+
+    private fun newPouch(app: AppEntry?) {
+        sfx(Sfx.CAST, haptic = true)
+        val pouch = Pouch.next(_state.value.pouches, setOfNotNull(app?.key))
+        savePouches(_state.value.pouches + pouch)
+        if (app == null) {
+            _state.update { it.copy(openPouch = pouch.id, editingPouch = true, itemCursor = null) }
+            say("A new pouch! What will you call it?")
+        } else {
+            say("${app.displayName} went into ${pouch.displayName}, a new pouch. Name it in ITEMS.")
+        }
+    }
+
+    private fun togglePouch(app: AppEntry, id: Int) {
+        val pouch = _state.value.pouches.firstOrNull { it.id == id } ?: return
+        val inside = app.key in pouch.keys
+        sfx(if (inside) Sfx.CANCEL else Sfx.SELECT)
+        savePouches(_state.value.pouches.map { if (it.id == id) it.copy(keys = if (inside) it.keys - app.key else it.keys + app.key) else it })
+        say(if (inside) "${app.displayName} came out of ${pouch.displayName}." else "${app.displayName} went into ${pouch.displayName}.")
+    }
+
+    private fun savePouches(pouches: List<Pouch>) {
+        _state.update { it.copy(pouches = pouches) }
+        viewModelScope.launch { store.savePouches(pouches) }
     }
 
     private fun equip(app: AppEntry) {
@@ -666,7 +736,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.launching != null) return
         armedSlot = -1
         sfx(Sfx.BOOT, haptic = true)
-        _state.update { it.copy(launching = app, menu = null, actionTarget = null, itemCursor = null, query = "") }
+        _state.update { it.home().copy(launching = app) }
         say(if (skill == null) "You used ${app.displayName}. Welcome back, hero." else "${app.displayName} used ${skill.label}!")
         val logText = if (skill == null) "Used ${app.displayName}" else "${app.displayName}: ${skill.label}"
         viewModelScope.launch {
@@ -705,9 +775,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.portalOpen || _state.value.launching != null) return
         armedSlot = -1
         sfx(Sfx.WARP, haptic = true)
-        _state.update {
-            it.copy(portalOpen = true, portalInstant = false, menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false)
-        }
+        _state.update { it.home().copy(portalOpen = true, portalInstant = false) }
         say("Beyond the portal lies a world of many colors.")
     }
 

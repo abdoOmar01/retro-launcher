@@ -187,6 +187,13 @@ data class UiState(
     val hidden: Set<String> = emptySet(),
     /** ITEMS lists hidden apps too (dimmed). */
     val showHidden: Boolean = false,
+    val pouches: List<Pouch> = emptyList(),
+    /** The pouch ITEMS shows, by id; null for the whole bag. */
+    val openPouch: Int? = null,
+    /** The open pouch's name is being edited. */
+    val editingPouch: Boolean = false,
+    /** The long-press window lists the pouches. */
+    val choosingPouch: Boolean = false,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     val skills: Skills = Skills.Loading,
@@ -224,8 +231,17 @@ data class UiState(
     val filteredApps: List<AppEntry>
         get() {
             val q = query.trim()
-            return if (q.isEmpty()) bagApps else Search.rank(bagApps, q)
+            // A search looks through the whole bag, whichever pouch is open.
+            if (q.isNotEmpty()) return Search.rank(bagApps, q)
+            val pouch = pouches.firstOrNull { it.id == openPouch } ?: return bagApps
+            return bagApps.filter { it.key in pouch.keys }
         }
+
+    /** This state with every 16-bit window closed. */
+    fun home() = copy(
+        menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false,
+        openPouch = null, editingPouch = false, choosingPouch = false,
+    )
 }
 
 sealed interface UiEvent {
@@ -237,6 +253,19 @@ sealed interface UiEvent {
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
     data object ToggleShowHidden : UiEvent
+
+    /** Show one pouch in ITEMS, or with null the whole bag. */
+    data class OpenPouch(val id: Int?) : UiEvent
+
+    /** A new pouch, holding [app] if there is one. */
+    data class NewPouch(val app: AppEntry? = null) : UiEvent
+    data object ToggleEditPouch : UiEvent
+    data class RenamePouch(val id: Int, val name: String) : UiEvent
+    data class DeletePouch(val id: Int) : UiEvent
+    data object ToggleChoosePouch : UiEvent
+
+    /** Put [app] in a pouch, or take it out again. */
+    data class TogglePouch(val app: AppEntry, val id: Int) : UiEvent
 
     /** The keyboard's Go key in FIND ITEM: use the best match. */
     data object UseTopResult : UiEvent

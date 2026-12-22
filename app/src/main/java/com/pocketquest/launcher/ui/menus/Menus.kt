@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -68,6 +69,7 @@ import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
@@ -93,9 +95,12 @@ import com.pocketquest.launcher.ui.theme.Retro
 import java.text.NumberFormat
 import kotlinx.coroutines.launch
 
-/** The big window a command opens over the top of the home screen. */
+/**
+ * The big window a command opens over the top of the home screen. A [wide] one, on a phone on
+ * its side, is also short: there the pouches move up beside the title to leave ITEMS its rows.
+ */
 @Composable
-fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
+fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier, wide: Boolean = false) {
     val menu = state.menu ?: return
     Column(
         modifier
@@ -104,12 +109,14 @@ fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Txt(menu.name, Retro.label(14.sp, Retro.Gold), Modifier.weight(1f).semantics { heading() })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val pouchesHere = wide && menu == Menu.ITEMS
+            Txt(menu.name, Retro.label(14.sp, Retro.Gold), (if (pouchesHere) Modifier else Modifier.weight(1f)).semantics { heading() })
+            if (pouchesHere) Box(Modifier.weight(1f)) { Pouches(state, onEvent) }
             RetroButton("BACK", size = 10.sp) { onEvent(UiEvent.Back) }
         }
         when (menu) {
-            Menu.ITEMS -> ItemsMenu(state, onEvent)
+            Menu.ITEMS -> ItemsMenu(state, onEvent, pouches = !wide)
             Menu.MAGIC -> MagicMenu(state, onEvent)
             Menu.EQUIP -> EquipMenu(state, onEvent)
             Menu.STATUS -> StatusMenu(state, onEvent)
@@ -119,7 +126,7 @@ fun MenuWindow(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier) {
 }
 
 @Composable
-private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
+private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit, pouches: Boolean) {
     val search = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     if (state.settings.searchKeyboard) {
@@ -162,10 +169,16 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             ) { onEvent(UiEvent.ToggleShowHidden) }
         }
     }
+    if (pouches) Pouches(state, onEvent)
     val apps = state.filteredApps
     if (apps.isEmpty()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Txt(if (state.loading) "Opening your bag..." else "No item by that name.", Retro.body(22.sp, Retro.Mist))
+            val why = when {
+                state.loading -> "Opening your bag..."
+                state.query.isBlank() && state.openPouch != null -> "Empty. Hold an item in ALL, then tap POUCH."
+                else -> "No item by that name."
+            }
+            Txt(why, Retro.body(22.sp, Retro.Mist), align = TextAlign.Center)
         }
     } else {
         val grid = rememberLazyGridState()
@@ -218,6 +231,84 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     }
     val current = state.apps.firstOrNull { it.key == state.itemCursor }
     ActionButtons(current, state, onEvent)
+}
+
+/** The row of pouches, or the open one's name while it is edited. */
+@Composable
+private fun Pouches(state: UiState, onEvent: (UiEvent) -> Unit) {
+    // Searching covers the whole bag, so the pouches step aside.
+    if (state.query.isNotBlank()) return
+    val pouch = state.pouches.firstOrNull { it.id == state.openPouch }
+    if (pouch != null && state.editingPouch) PouchEditor(pouch, onEvent) else PouchRow(state, pouch, onEvent)
+}
+
+/** ALL, each pouch, and + NEW. The open pouch gets an EDIT button beside it. */
+@Composable
+private fun PouchRow(state: UiState, open: Pouch?, onEvent: (UiEvent) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (state.pouches.isNotEmpty()) {
+                RetroButton("ALL", selected = open == null, size = 8.sp, description = "Show all items") { onEvent(UiEvent.OpenPouch(null)) }
+            }
+            state.pouches.forEach { p ->
+                RetroButton(p.displayName, selected = p.id == open?.id, size = 8.sp, description = "Open pouch ${p.displayName}") {
+                    onEvent(UiEvent.OpenPouch(p.id))
+                }
+            }
+            RetroButton(if (state.pouches.isEmpty()) "+ NEW POUCH" else "+ NEW", size = 8.sp, description = "New pouch") { onEvent(UiEvent.NewPouch()) }
+        }
+        if (open != null) RetroButton("EDIT", size = 8.sp, description = "Rename or delete ${open.displayName}") { onEvent(UiEvent.ToggleEditPouch) }
+    }
+}
+
+/** The open pouch's name, ready to type, with DONE and DELETE. */
+@Composable
+private fun PouchEditor(pouch: Pouch, onEvent: (UiEvent) -> Unit) {
+    val name = remember { FocusRequester() }
+    LaunchedEffect(pouch.id) { name.requestFocus() }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(44.dp)
+                .background(Retro.Ink, RoundedCornerShape(4.dp))
+                .border(2.dp, Retro.Gold, RoundedCornerShape(4.dp))
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (pouch.name.isEmpty()) Txt("name it", Retro.body(22.sp, Retro.Slate))
+            BasicTextField(
+                value = pouch.name,
+                onValueChange = { onEvent(UiEvent.RenamePouch(pouch.id, it)) },
+                singleLine = true,
+                textStyle = Retro.body(22.sp),
+                cursorBrush = SolidColor(Retro.Gold),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onEvent(UiEvent.ToggleEditPouch) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(name).semantics { contentDescription = "Pouch name" },
+            )
+        }
+        RetroButton("DONE", size = 8.sp) { onEvent(UiEvent.ToggleEditPouch) }
+        RetroButton("DELETE", size = 8.sp, description = "Delete ${pouch.displayName}; its items stay in the bag") { onEvent(UiEvent.DeletePouch(pouch.id)) }
+    }
+}
+
+/** In the long-press window: which pouches hold [app], and the list to change that. */
+@Composable
+private fun PouchPicker(app: AppEntry, state: UiState, onEvent: (UiEvent) -> Unit) {
+    val inside = state.pouches.filter { app.key in it.keys }
+    val summary = if (inside.isEmpty()) "POUCH" else "POUCH: " + inside.joinToString(", ") { it.displayName }
+    RetroButton(summary, Modifier.fillMaxWidth(), selected = state.choosingPouch, size = 8.sp) { onEvent(UiEvent.ToggleChoosePouch) }
+    if (!state.choosingPouch) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.pouches.forEach { p ->
+            val on = app.key in p.keys
+            RetroButton(p.displayName, selected = on, size = 8.sp, description = if (on) "Take out of ${p.displayName}" else "Put in ${p.displayName}") {
+                onEvent(UiEvent.TogglePouch(app, p.id))
+            }
+        }
+        RetroButton("+ NEW", size = 8.sp, description = "Put in a new pouch") { onEvent(UiEvent.NewPouch(app)) }
+    }
 }
 
 @Composable
@@ -341,6 +432,7 @@ fun ActionWindow(app: AppEntry, state: UiState, onEvent: (UiEvent) -> Unit, modi
             RetroButton("BACK", size = 9.sp) { onEvent(UiEvent.Back) }
         }
         ActionButtons(app, state, onEvent)
+        PouchPicker(app, state, onEvent)
     }
 }
 

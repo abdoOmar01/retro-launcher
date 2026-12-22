@@ -28,6 +28,7 @@ import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.PlacedWidget
+import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
@@ -572,5 +573,51 @@ class LauncherViewModelTest {
                 .build(),
         )
         return controller
+    }
+
+    // ---- POUCHES ----
+
+    @Test fun `pouches are made, named, filled, emptied, deleted and saved`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val maps = AppEntry("com.example.maps/Main#0", "Maps", "com.example.maps", "Main", 0)
+        vm.onEvent(UiEvent.OpenMenu(Menu.ITEMS))
+        vm.onEvent(UiEvent.NewPouch())
+        val id = vm.state.value.openPouch!!
+        assertTrue(vm.state.value.editingPouch)
+        vm.onEvent(UiEvent.RenamePouch(id, "A name that is far too long"))
+        assertEquals("A NAME THAT", vm.state.value.pouches.single().displayName)
+        vm.onEvent(UiEvent.RenamePouch(id, "TRIPS"))
+        vm.onEvent(UiEvent.Back) // stops editing, and ITEMS stays open
+        assertFalse(vm.state.value.editingPouch)
+        assertEquals(Menu.ITEMS, vm.state.value.menu)
+
+        vm.onEvent(UiEvent.TogglePouch(maps, id))
+        assertEquals("MAPS went into TRIPS.", vm.state.value.message)
+        finishSaves()
+        val again = newVm()
+        val saved = again.waitFor("saved pouch") { it.pouches.isNotEmpty() }
+        assertEquals(listOf(Pouch(id, "TRIPS", setOf(maps.key))), saved.pouches)
+        assertNull(saved.openPouch)
+
+        again.onEvent(UiEvent.TogglePouch(maps, id))
+        assertEquals("MAPS came out of TRIPS.", again.state.value.message)
+        again.onEvent(UiEvent.DeletePouch(id))
+        assertTrue(again.state.value.pouches.isEmpty())
+        finishSaves()
+        assertTrue(newVm().waitFor("loading") { !it.loading }.pouches.isEmpty())
+    }
+
+    @Test fun `a new pouch can start with the app being held`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val maps = AppEntry("com.example.maps/Main#0", "Maps", "com.example.maps", "Main", 0)
+        vm.onEvent(UiEvent.LongPress(maps))
+        vm.onEvent(UiEvent.ToggleChoosePouch)
+        vm.onEvent(UiEvent.NewPouch(maps))
+        val pouch = vm.state.value.pouches.single()
+        assertEquals(setOf(maps.key), pouch.keys)
+        assertEquals("MAPS went into POUCH 1, a new pouch. Name it in ITEMS.", vm.state.value.message)
+        vm.onEvent(UiEvent.DeletePouch(pouch.id)) // the saved settings are shared by all tests
     }
 }

@@ -253,7 +253,7 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
         val target = state.actionTarget
         when {
             state.menu != null -> Column(right) {
-                MenuWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+                MenuWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth(), wide = true)
                 if (target != null) {
                     Spacer(Modifier.height(8.dp))
                     ActionWindow(target, state, onEvent, Modifier.fillMaxWidth())
