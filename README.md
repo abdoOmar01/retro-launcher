@@ -36,7 +36,7 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 </tr>
 <tr>
 <td align="center" width="33%"><img src="docs/screenshots/61-letters.png" alt="LETTERS: notifications in 16-bit style, one unfolded with its buttons"><br><b>LETTERS</b></td>
-<td align="center" width="33%"><img src="docs/screenshots/73-sky-sunset.png" alt="The home screen at sunset, the sun sinking behind the mountains"><br><b>SUNSET</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/70-sky-sunrise.png" alt="The home screen at sunrise, the sun coming up from behind the mountains"><br><b>SUNRISE</b></td>
 <td align="center" width="33%"><img src="docs/screenshots/84-weather-rain.png" alt="The home screen on a rainy afternoon"><br><b>WEATHER</b></td>
 </tr>
 </table>
@@ -57,8 +57,8 @@ It works on its side too:
 - **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
 - **Your colors**: six window colors, an optional CRT filter, and pixel or original icons.
-- **A living sky**: the sun crosses the sky by day and the moon by night, over mountains that
-  drift past, lean with your phone and follow your swipes. Turn on the weather and your real
+- **A living sky**: the sun crosses the sky by day and the moon by night, while clouds and
+  three rows of mountains drift past, the near ones fastest. Turn on the weather and your real
   clouds, rain, snow, fog and storms roll in.
 - **Chiptune sounds**, generated in code. They can be turned off.
 - **Private**: nothing goes online unless you turn on the weather, which sends only your rough location.
@@ -102,7 +102,7 @@ It works on its side too:
   double tap the sky to lock the phone. Tap TIME for the clock app, HP for the battery page.
 - **Less motion**: CONFIG > MOTION > LESS (or Android's "Remove animations", which AUTO follows)
   shows text at once and stops the blinking, bobbing, twinkling, the moving scenery, the launch
-  wipe and PORTAL's pixels. Android's battery saver also holds the scenery still.
+  wipe and PORTAL's pixels.
 - **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
   HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
 - **HUD**: HP = battery, XP = steps today (toward CONFIG's step goal), GOLD = unread
@@ -185,7 +185,7 @@ event's title and time.
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
-- The weather, the tilting scenery and its battery use have not been tried on a real phone yet.
+- The weather and the moving scenery's battery use have not been tried on a real phone yet.
 - Without WEATHER the sun rises at 6:30 and sets at 18:30 everywhere.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.

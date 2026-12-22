@@ -5,8 +5,8 @@ package com.pocketquest.launcher.model
  * sky turns grey (0 to 1) and [drops] how many raindrops or snowflakes are in the air.
  */
 enum class WeatherKind(val label: String, val clouds: Int, val gloom: Float, val drops: Int = 0) {
-    CLEAR("Clear", clouds = 0, gloom = 0f),
-    CLOUDY("Cloudy", clouds = 5, gloom = 0.12f),
+    CLEAR("Clear", clouds = 4, gloom = 0f),
+    CLOUDY("Cloudy", clouds = 7, gloom = 0.12f),
     OVERCAST("Overcast", clouds = 14, gloom = 0.75f),
     FOG("Fog", clouds = 3, gloom = 0.6f),
     DRIZZLE("Drizzle", clouds = 9, gloom = 0.6f, drops = 160),

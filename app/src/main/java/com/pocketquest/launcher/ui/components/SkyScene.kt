@@ -1,23 +1,15 @@
 package com.pocketquest.launcher.ui.components
 
-import android.view.Surface
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -26,26 +18,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import com.pocketquest.launcher.hud.tiltFlow
 import com.pocketquest.launcher.model.Lightning
 import com.pocketquest.launcher.model.SkyClock
 import com.pocketquest.launcher.model.SkyMoment
 import com.pocketquest.launcher.model.SkyPhase
-import com.pocketquest.launcher.model.Tilt
 import com.pocketquest.launcher.model.Weather
 import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.ui.theme.Retro
 import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.tanh
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 
@@ -62,22 +47,29 @@ private val drops: List<Drop> = Random(11).let { r ->
     List(WeatherKind.entries.maxOf { it.drops }) { Drop(r.nextFloat(), r.nextFloat(), 0.8f + r.nextFloat() * 0.4f) }
 }
 
-/** Rows of blocks from top to bottom, each as (first block, blocks). */
-private val cloudShapes: List<List<Pair<Int, Int>>> = listOf(
-    listOf(9 to 6, 7 to 10, 3 to 17, 1 to 22, 0 to 25, 1 to 23),
-    listOf(5 to 5, 3 to 13, 1 to 17, 0 to 19),
-    listOf(16 to 7, 6 to 19, 4 to 24, 1 to 30, 0 to 33, 2 to 29),
+/** Rows of blocks from top to bottom, each as (first block, blocks), and how fast the cloud drifts in dp a second. */
+private class CloudShape(val speed: Float, vararg val rows: Pair<Int, Int>)
+
+private val smallCloud = CloudShape(10f, 5 to 5, 3 to 13, 1 to 17, 0 to 19)
+private val middleCloud = CloudShape(14f, 9 to 6, 7 to 10, 3 to 17, 1 to 22, 0 to 25, 1 to 23)
+
+/** Big means near, so it also goes by fastest. */
+private val bigCloud = CloudShape(18f, 16 to 7, 6 to 19, 4 to 24, 1 to 30, 0 to 33, 2 to 29)
+
+/** A cloud: where along its loop (0 to 1), and how many blocks up its top is. */
+private class Cloud(val shape: CloudShape, val x: Float, val up: Float)
+
+/**
+ * Clouds of one shape keep their distance, as they are equally fast. The first two pairs are half
+ * a loop apart, so even a clear sky always has some on screen. They sit where the sky shows
+ * between the windows; a few of the later ones are higher up.
+ */
+private val clouds: List<Cloud> = listOf(
+    Cloud(bigCloud, 0.30f, 91f), Cloud(smallCloud, 0.05f, 80f), Cloud(bigCloud, 0.80f, 86f), Cloud(smallCloud, 0.55f, 88f),
+    Cloud(middleCloud, 0.15f, 84f), Cloud(middleCloud, 0.65f, 93f), Cloud(middleCloud, 0.40f, 150f),
+    Cloud(bigCloud, 0.05f, 95f), Cloud(smallCloud, 0.80f, 92f), Cloud(middleCloud, 0.90f, 88f), Cloud(bigCloud, 0.55f, 94f),
+    Cloud(smallCloud, 0.30f, 76f), Cloud(bigCloud, 0.45f, 210f), Cloud(middleCloud, 0.30f, 95f),
 )
-
-/** A cloud: which shape, where along its loop (0 to 1), how high (0 to 1) and how fast. */
-private class Cloud(val shape: Int, val x: Float, val y: Float, val speed: Float)
-
-private val clouds: List<Cloud> = Random(5).let { r ->
-    // Spread out evenly, then nudged, so even a few of them fill the sky.
-    List(WeatherKind.entries.maxOf { it.clouds }) { i ->
-        Cloud(i % cloudShapes.size, (i * 0.382f + r.nextFloat() * 0.08f) % 1f, r.nextFloat(), 0.7f + r.nextFloat() * 0.6f)
-    }
-}
 
 /** Colors of one [SkyPhase]: the sky gradient, the two mountain ridges and how bright the stars are. */
 private class SkyLook(val top: Color, val mid: Color, val bottom: Color, val far: Color, val near: Color, val stars: Float)
@@ -120,40 +112,12 @@ private fun currentMinute(): Int {
     return minute
 }
 
-/** The scenery's pull as a finger swipes across the home screen; it settles back afterwards. */
-@Stable
-class SceneryDrag {
-    /** In dp, at most [REACH] each way. */
-    internal var pull by mutableStateOf(Offset.Zero)
-        private set
-
-    /** The latest touch or settling; an older one stops moving things. */
-    private var turn = 0
-
-    /** The finger is [dx], [dy] dp from where it went down. The further, the harder it pulls. */
-    fun to(dx: Float, dy: Float) {
-        turn++
-        pull = Offset(REACH * tanh(dx / 160f), REACH * tanh(dy / 160f))
-    }
-
-    suspend fun settle() {
-        if (pull == Offset.Zero) return
-        val mine = ++turn
-        animate(Offset.VectorConverter, pull, Offset.Zero, animationSpec = tween(450, easing = FastOutSlowInEasing)) { value, _ -> if (turn == mine) pull = value }
-    }
-
-    private companion object { const val REACH = 36f }
-}
-
 /** The scenery's own clock starts here, where the clouds stand nicely. Still frames stay on it. */
 private const val START_MILLIS = 40_000L
-private const val TICK_MILLIS = 80L
-
-/** How far the nearest layer goes when the phone is tilted all the way, in dp. */
-private const val TILT = 14f
+private const val TICK_MILLIS = 40L
 
 /**
- * Milliseconds of moving scenery so far, about 12 steps a second like an old console. It
+ * Milliseconds of moving scenery so far, about 20 steps a second like an old console. It
  * rests while the launcher is off screen or not [moving], and goes on from there.
  */
 @Composable
@@ -174,31 +138,13 @@ private fun sceneClock(moving: Boolean): () -> Long {
     return { time.longValue }
 }
 
-@Composable
-private fun sceneTilt(moving: Boolean): () -> Tilt {
-    val tilt = remember { mutableStateOf(Tilt.NONE) }
-    val context = LocalContext.current
-    val view = LocalView.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // In steps of a dp, so a trembling sensor doesn't redraw a scene that looks the same.
-    fun stepped(lean: Float) = (lean * TILT).roundToInt() / TILT
-    LaunchedEffect(moving, lifecycle) {
-        tilt.value = Tilt.NONE
-        if (!moving) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            tiltFlow(context) { view.display?.rotation ?: Surface.ROTATION_0 }.collect { tilt.value = Tilt(stepped(it.x), stepped(it.y)) }
-        }
-    }
-    return { tilt.value }
-}
-
 /**
  * The world behind the windows: the sky at this time of day, the sun or the moon on its way
- * across, the [weather] and two ridges of mountains. When [moving] the land scrolls by and
- * leans with the phone. [alwaysNight] keeps a clear, starry night.
+ * across, the [weather] and three ridges of mountains. When [moving] the clouds and the
+ * land go by, nearer things faster. [alwaysNight] keeps a clear, starry night.
  */
 @Composable
-fun SkyBackground(alwaysNight: Boolean, weather: Weather?, moving: Boolean, drag: SceneryDrag, modifier: Modifier = Modifier) {
+fun SkyBackground(alwaysNight: Boolean, weather: Weather?, moving: Boolean, modifier: Modifier = Modifier) {
     val minute = currentMinute()
     val moment = if (alwaysNight) SkyClock.NIGHT else SkyClock.at(minute, weather?.sunrise, weather?.sunset)
     // Read again each minute, so an old report clears up by itself.
@@ -210,10 +156,9 @@ fun SkyBackground(alwaysNight: Boolean, weather: Weather?, moving: Boolean, drag
         if (kind.gloom == 0f) clear else blend(clear, blend(greyNight, greyDay, moment.light), kind.gloom)
     }
     val time = sceneClock(moving)
-    val tilt = sceneTilt(moving)
     // A layer of its own: only the scenery is drawn again when it moves, not the windows.
     Canvas(modifier.fillMaxSize().graphicsLayer()) {
-        Scene(this, look, moment, kind, weather?.windKmh ?: 0, time(), tilt(), drag.pull, twinkling = moving).draw()
+        Scene(this, look, moment, kind, weather?.windKmh ?: 0, time(), twinkling = moving).draw()
     }
 }
 
@@ -225,8 +170,6 @@ private class Scene(
     private val kind: WeatherKind,
     windKmh: Int,
     private val millis: Long,
-    private val tilt: Tilt,
-    private val pull: Offset,
     private val twinkling: Boolean,
 ) {
     private val px = to.density
@@ -239,10 +182,6 @@ private class Scene(
     private val scale = ((height / px - 484f) / 360f).coerceIn(0.6f, 1f)
     private val wind = windKmh.coerceIn(0, 60)
 
-    /** How far a layer is moved by the tilt and the swipe, in whole dp; [depth] is 1 for the nearest. */
-    private fun shiftX(depth: Float) = ((tilt.x * TILT + pull.x) * depth).roundToInt() * px
-    private fun shiftY(depth: Float) = ((tilt.y * TILT * 0.5f + pull.y) * depth).roundToInt() * px
-
     fun draw() {
         val flash = kind == WeatherKind.STORM && twinkling && Lightning.flashes(millis)
         to.drawRect(Brush.verticalGradient(0f to look.top, 0.5f to look.mid, 1f to look.bottom))
@@ -251,9 +190,11 @@ private class Scene(
         moment.sun?.let { body(it, isSun = true) }
         clouds()
         if (flash) bolt()
-        ridge(look.far, depth = 0.45f, dpPerSecond = 2.0) { x -> 58 + 13 * sin(x / 9.0) + 5 * sin(x / 3.7) }
+        // Parallax: the nearer the mountains, the faster they pass.
+        ridge(lerp(look.far, look.bottom, 0.45f), dpPerSecond = 3) { x -> 63 + 8 * sin(x / 13.0 + 2) + 4 * sin(x / 5.1) }
+        ridge(look.far, dpPerSecond = 8) { x -> 54 + 11 * sin(x / 9.0) + 4 * sin(x / 3.7) }
         if (kind == WeatherKind.FOG) fog(bank = 0)
-        ridge(look.near, depth = 1f, dpPerSecond = 5.0) { x -> 46 + 8 * sin(x / 6.0 + 1) + 4 * sin(x / 2.3) }
+        ridge(look.near, dpPerSecond = 18) { x -> 46 + 8 * sin(x / 6.0 + 1) + 4 * sin(x / 2.3) }
         when (kind) {
             WeatherKind.FOG -> { fog(bank = 1); fog(bank = 2) }
             WeatherKind.SNOW -> snow()
@@ -267,12 +208,10 @@ private class Scene(
         val dot = 2 * px
         val twinkle = if (twinkling) ((millis / 900) % 4).toInt() else -1
         val seen = look.stars * (1f - kind.gloom)
-        val dx = shiftX(0.1f)
-        val dy = shiftY(0.1f)
         for (s in stars) {
             val a = (if (s.group == twinkle) s.alpha * 0.25f else s.alpha) * seen
             val d = if (s.big) dot * 1.5f else dot
-            to.drawRect(Retro.White.copy(alpha = a), Offset(s.x * width + dx, s.y * height + dy), Size(d, d))
+            to.drawRect(Retro.White.copy(alpha = a), Offset(s.x * width, s.y * height), Size(d, d))
         }
     }
 
@@ -282,9 +221,9 @@ private class Scene(
      */
     private fun body(way: Float, isSun: Boolean) {
         val x = width * (0.04f + 0.92f * way)
-        val up = (46 + 40 * sin(PI * way)) * scale
+        val up = (50 + 36 * sin(PI * way).pow(0.75)) * scale
         // On whole blocks, like everything else in this world.
-        val center = Offset(floor(x / block) * block + shiftX(0.1f), height - up.roundToInt() * block + shiftY(0.1f))
+        val center = Offset(floor(x / block) * block, height - up.roundToInt() * block)
         val seen = (1f - kind.gloom * 1.05f).coerceAtLeast(0f)
         if (isSun) {
             pixelDisk(center, 7, lerp(Color(0xFFF8A040), Retro.Gold, moment.mix.takeIf { moment.to == SkyPhase.DAY && moment.from != SkyPhase.DAY } ?: 1f).copy(alpha = seen))
@@ -315,33 +254,28 @@ private class Scene(
         val lit = lerp(lerp(Color(0xFF38426E), look.bottom, 0.25f), Color(0xFFF4F6FC), moment.light)
         val body = lerp(lit, look.mid, kind.gloom * 0.6f)
         val shade = lerp(body, look.mid, 0.4f)
-        val dx = shiftX(0.3f)
-        val dy = shiftY(0.3f)
         for (i in 0 until kind.clouds) {
             val c = clouds[i]
-            val shape = cloudShapes[c.shape]
-            val wide = 34 * block
+            val rows = c.shape.rows
+            val wide = CLOUD_WIDTH * block
             val loop = width + wide
-            val drift = seconds * (3 + wind * 0.25) * c.speed * px
-            val x = ((c.x * loop + drift).mod(loop.toDouble()).toFloat() - wide).snapped() + dx
-            // Most of them where the sky shows between the windows, a few higher up.
-            val up = if (i % 4 == 3) 100 + c.y * 120 else 74 + c.y * 22
-            val y = (height - up * scale * block).snapped() + dy
-            shape.forEachIndexed { row, (first, blocks) ->
-                to.drawRect(if (row >= shape.size - 2) shade else body, Offset(x + first * block, y + row * block), Size(blocks * block, block))
+            val drift = seconds * (c.shape.speed + wind * 0.25) * px
+            val x = ((c.x * loop - drift).mod(loop.toDouble()).toFloat() - wide).snapped()
+            val y = (height - c.up * scale * block).snapped()
+            rows.forEachIndexed { row, (first, blocks) ->
+                to.drawRect(if (row >= rows.size - 2) shade else body, Offset(x + first * block, y + row * block), Size(blocks * block, block))
             }
         }
     }
 
     /** Mountains [profile] blocks high at each column, scrolling by without end. */
-    private inline fun ridge(color: Color, depth: Float, dpPerSecond: Double, profile: (Double) -> Double) {
-        val scrolled = floor(seconds * dpPerSecond) * px - shiftX(depth)
+    private inline fun ridge(color: Color, dpPerSecond: Int, profile: (Double) -> Double) {
+        val scrolled = floor(seconds * dpPerSecond) * px
         val first = floor(scrolled / block)
-        val lift = shiftY(depth)
         val columns = (width / block).toInt() + 2
         for (i in 0 until columns) {
             val column = first + i
-            val top = height - (profile(column) * scale).roundToInt() * block + lift
+            val top = height - (profile(column) * scale).roundToInt() * block
             if (top < height) to.drawRect(color, Offset((column * block - scrolled).toFloat(), top), Size(block + 0.5f, height - top))
         }
     }
@@ -356,10 +290,10 @@ private class Scene(
         for (i in 0 until kind.drops) {
             val d = drops[i]
             val y = (d.y * loopY + seconds * fall * d.speed * px).mod(loopY.toDouble()).toFloat() - 2 * long
-            val x = (d.x * loopX + y * slant).mod(loopX) - width * 0.2f
+            val x = (d.x * loopX - y * slant).mod(loopX) - width * 0.2f
             // Two short bars, one a little further on, make a slanted streak.
             to.drawRect(color, Offset(x, y), Size(1.5f * px, long))
-            to.drawRect(color, Offset(x + long * slant * 1.5f, y + long), Size(1.5f * px, long))
+            to.drawRect(color, Offset(x - long * slant * 1.5f, y + long), Size(1.5f * px, long))
         }
     }
 
@@ -370,7 +304,7 @@ private class Scene(
             val d = drops[i]
             val y = (d.y * loopY + seconds * 26 * d.speed * px).mod(loopY.toDouble()).toFloat() - block
             val sway = sin(seconds * d.speed + i) * 6 * px
-            val x = (d.x * loopX + sway + seconds * wind * 0.8 * px).mod(loopX.toDouble()).toFloat() - width * 0.1f
+            val x = (d.x * loopX + sway - seconds * (10 + wind * 0.8) * px).mod(loopX.toDouble()).toFloat() - width * 0.1f
             val flake = (if (i % 3 == 0) 3 else 2) * px
             to.drawRect(Retro.White.copy(alpha = 0.85f), Offset(x, y), Size(flake, flake))
         }
@@ -379,13 +313,12 @@ private class Scene(
     /** A pale [bank] of fog (0 is the farthest) filling the valleys, its top rolling slowly. */
     private fun fog(bank: Int) {
         val color = lerp(Color(0xFF4A5268), Color(0xFFDCE4EE), moment.light).copy(alpha = 0.3f)
-        val lift = shiftY(0.5f + bank * 0.2f)
-        val roll = seconds * (0.5 + bank * 0.35) + bank * 40
+        val roll = seconds * (1.5 + bank * 1.5) + bank * 40
         for (i in 0..(width / block).toInt()) {
             // Whole screen pixels: see-through columns must neither overlap nor leave gaps.
             val left = floor(i * block)
             val up = 76 - bank * 12 + 4 * sin((i + roll) / 13) + 2 * sin((i - roll) / 5.3)
-            val top = height - (up * scale).roundToInt() * block + lift
+            val top = height - (up * scale).roundToInt() * block
             to.drawRect(color, Offset(left, top), Size(floor((i + 1) * block) - left, height - top))
         }
     }
@@ -407,5 +340,8 @@ private class Scene(
     private companion object {
         /** The size of the world's pixels, in dp. */
         const val BLOCK = 3f
+
+        /** Room for the widest cloud, in blocks. */
+        const val CLOUD_WIDTH = 34
     }
 }

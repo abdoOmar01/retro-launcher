@@ -21,7 +21,6 @@ import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.hud.Torch
 import com.pocketquest.launcher.hud.WeatherSource
 import com.pocketquest.launcher.hud.batteryFlow
-import com.pocketquest.launcher.hud.batterySaverFlow
 import com.pocketquest.launcher.hud.hasPermission
 import com.pocketquest.launcher.hud.hasStepSensor
 import com.pocketquest.launcher.hud.notificationAccessEnabled
@@ -161,7 +160,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             batteryFlow(context).collect { b -> _state.update { it.copy(hud = it.hud.copy(batteryPercent = b.percent, charging = b.charging)) } }
         }
-        viewModelScope.launch { batterySaverFlow(context).collect { on -> _state.update { it.copy(batterySaver = on) } } }
         viewModelScope.launch {
             GoldCounter.count.collect { gold ->
                 _state.update { it.copy(hud = it.hud.copy(gold = gold)) }

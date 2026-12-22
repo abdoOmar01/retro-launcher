@@ -37,23 +37,4 @@ class WeatherTest {
         assertTrue(starts.zipWithNext().all { (a, b) -> b - a >= 8_000 })
         starts.forEach { assertFalse(Lightning.flashes(it + 200)) }
     }
-
-    @Test fun `tilt starts level, follows a lean and settles into it`() {
-        val filter = TiltFilter()
-        assertEquals(Tilt.NONE, filter.next(0.1f, 0.7f, 0))
-        var t = Tilt.NONE
-        repeat(15) { t = filter.next(0.5f, 0.7f, 0) }
-        assertTrue("$t", t.x > 0.5f && t.x <= 1f && kotlin.math.abs(t.y) < 0.01f)
-        repeat(1_000) { t = filter.next(0.5f, 0.7f, 0) }
-        assertEquals(0f, t.x, 0.02f)
-    }
-
-    @Test fun `tilt turns with the screen`() {
-        // The same lean along the phone's long side is up-down upright and sideways when turned.
-        fun lean(turns: Int): Tilt = TiltFilter().run { next(0f, 0f, turns); (1..15).map { next(0f, 0.3f, turns) }.last() }
-        assertTrue(lean(0).y > 0.3f)
-        assertTrue(lean(1).x < -0.3f)
-        assertTrue(lean(2).y < -0.3f)
-        assertTrue(lean(3).x > 0.3f)
-    }
 }

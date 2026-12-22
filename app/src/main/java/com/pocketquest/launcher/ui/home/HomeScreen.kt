@@ -28,13 +28,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +68,6 @@ import com.pocketquest.launcher.ui.components.LocalReduceMotion
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.components.PixelBar
 import com.pocketquest.launcher.ui.components.PixelHand
-import com.pocketquest.launcher.ui.components.SceneryDrag
 import com.pocketquest.launcher.ui.components.SkyBackground
 import com.pocketquest.launcher.ui.components.SpriteImage
 import com.pocketquest.launcher.ui.components.Txt
@@ -89,7 +85,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Sizes that shrink on short screens so everything still fits. */
 private class Metrics(val compact: Boolean) {
@@ -128,13 +123,7 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
         val covered = !landscape && (menuOpen || state.actionTarget != null)
         val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
 
-        val moving = !calm() && !state.batterySaver
-        val pulls by rememberUpdatedState(moving)
-        val scenery = remember { SceneryDrag() }
-        val scope = rememberCoroutineScope()
-        // Also when a menu opens or the scenery stops mid-swipe.
-        LaunchedEffect(menuOpen, moving) { scenery.settle() }
-        SkyBackground(state.settings.sky == Sky.NIGHT, state.weather, moving, scenery)
+        SkyBackground(state.settings.sky == Sky.NIGHT, state.weather, moving = !calm())
         Column(
             Modifier
                 .fillMaxSize()
@@ -153,28 +142,16 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                                 total < -swipe -> onEvent(UiEvent.OpenMenu(Menu.ITEMS))
                                 total > swipe -> onEvent(UiEvent.SwipeDown)
                             }
-                            scope.launch { scenery.settle() }
                         },
-                        onDragCancel = { scope.launch { scenery.settle() } },
-                    ) { _, dy ->
-                        total += dy
-                        if (pulls) scenery.to(0f, total / density)
-                    }
+                    ) { _, dy -> total += dy }
                 }
                 .pointerInput(menuOpen) {
                     if (menuOpen) return@pointerInput
                     var total = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { total = 0f },
-                        onDragEnd = {
-                            if (total < -swipe) onEvent(UiEvent.OpenPortal)
-                            scope.launch { scenery.settle() }
-                        },
-                        onDragCancel = { scope.launch { scenery.settle() } },
-                    ) { _, dx ->
-                        total += dx
-                        if (pulls) scenery.to(total / density, 0f)
-                    }
+                        onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenPortal) },
+                    ) { _, dx -> total += dx }
                 }
                 .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
                 .statusBarsPadding()

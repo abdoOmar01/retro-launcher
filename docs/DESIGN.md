@@ -49,8 +49,8 @@ strip of sky between NEXT QUEST and the guide box.
 
 | Kind | WMO codes | Gloom | In the sky |
 |---|---|---|---|
-| CLEAR | 0, 1 | 0% | nothing |
-| CLOUDY | 2 | 12% | a few clouds |
+| CLEAR (also without WEATHER) | 0, 1 | 0% | 4 clouds |
+| CLOUDY | 2 | 12% | 7 clouds |
 | OVERCAST | 3 | 75% | many clouds |
 | FOG | 45, 48 | 60% | three rolling banks among the mountains |
 | DRIZZLE | 51–57 | 60% | short, slow rain |
@@ -58,10 +58,10 @@ strip of sky between NEXT QUEST and the guide box.
 | SNOW | 71–77, 85, 86 | 60% | swaying flakes |
 | STORM | 95–99 | 100% | heavy rain; one 16% white flash with a bolt, at least 8 s apart |
 
-**Movement** (`ui/components/SkyScene.kt`): about 12 steps a second. The far ridge scrolls at
-2dp a second, the near one at 5dp, clouds with the wind. Tilting the phone moves the nearest layer
-up to 14dp and a swipe pulls it up to 36dp; farther layers move less. All of it rests with less
-motion or battery saver.
+**Movement** (`ui/components/SkyScene.kt`): about 20 steps a second, everything to the left, as if
+travelling past. Parallax: the three ridges scroll at 3, 8 and 18dp a second, back to front, and small,
+middle and big clouds drift at 10, 14 and 18dp, faster in the wind. The sun, moon and stars don't
+scroll. Clouds are always there, also with SKY on NIGHT. All of it rests with less motion.
 
 **Window:** gradient fill, 2px white border, 6px radius, a 2px ink ring outside
 and inside the border, and a hard drop shadow offset 4px right and 6px down.

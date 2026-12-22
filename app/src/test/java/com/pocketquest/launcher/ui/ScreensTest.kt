@@ -2,12 +2,10 @@ package com.pocketquest.launcher.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -49,12 +47,9 @@ import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.ui.components.LocalIconLoader
 import com.pocketquest.launcher.ui.components.LocalSkyMinute
 import com.pocketquest.launcher.ui.components.LocalStillFrame
-import com.pocketquest.launcher.ui.components.SceneryDrag
 import com.pocketquest.launcher.ui.components.SkyBackground
 import com.pocketquest.launcher.ui.home.HomeScreen
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -198,39 +193,90 @@ class ScreensTest {
         assertTrue(light() < before * 1.05)
     }
 
-    @Test fun sceneryRestsWithLessMotionAndInBatterySaver() {
-        var state by mutableStateOf(full.copy(settings = full.settings.copy(motion = Motion.LESS)))
+    /** Only the scenery, live, with a fixed time of day. */
+    private fun scenery(minute: Int = 12 * 60, alwaysNight: Boolean = false, moving: Boolean = true) {
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyMinute provides 12 * 60) { HomeScreen(state, { events += it }) }
-        }
+        rule.setContent { CompositionLocalProvider(LocalSkyMinute provides minute) { SkyBackground(alwaysNight, weather = null, moving = moving) } }
         rule.mainClock.advanceTimeBy(500)
+    }
+
+    /** The colors [up] blocks above the bottom, from left to right, one per block. */
+    private fun row(up: Int): List<Int> {
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        return (0 until view.width step 6).map { bitmap.getPixel(it, view.height - up * 6 + 3) }
+    }
+
+    /** Between 77 and 91 blocks up there is only sky and what drifts in it: no mountain is that high. */
+    private fun cloudsInView(): Boolean = (77..91).any { up -> row(up).groupBy { it }.values.any { it.size in 5..60 } }
+
+    @Test fun cloudsAreAlwaysThere() {
+        // Before sunrise the moon is down behind the mountains, so whatever shows is a cloud.
+        scenery(minute = 6 * 60)
+        repeat(30) {
+            assertTrue("no cloud after ${it * 5} s", cloudsInView())
+            rule.mainClock.advanceTimeBy(5_000)
+        }
+    }
+
+    @Test fun cloudsDriftInTheAlwaysNightSkyToo() {
+        scenery(alwaysNight = true)
+        val before = (77..91).map { row(it) }
+        rule.mainClock.advanceTimeBy(2_000)
+        assertFalse(before == (77..91).map { row(it) })
+    }
+
+    /** The scenery must ask to be painted again by itself; the other tests paint it whenever they look. */
+    @Test fun sceneryAsksToBeRedrawn() {
+        fun dirty(v: View): Boolean = v.isDirty || (v is ViewGroup && (0 until v.childCount).any { dirty(v.getChildAt(it)) })
+        scenery()
+        val view = rule.activity.window.decorView
+        repeat(5) {
+            row(1)
+            assertFalse(dirty(view))
+            rule.mainClock.advanceTimeBy(200)
+            assertTrue(dirty(view))
+        }
+    }
+
+    @Test fun sceneryRestsWithLessMotion() {
+        showLive(full.copy(settings = full.settings.copy(motion = Motion.LESS)))
         val before = sky()
-        rule.mainClock.advanceTimeBy(3_000)
-        assertTrue(before == sky())
-        state = full.copy(batterySaver = true)
         rule.mainClock.advanceTimeBy(3_000)
         assertTrue(before == sky())
     }
 
-    @Test fun sceneryFollowsASwipeAndSettles() {
-        val drag = SceneryDrag()
-        rule.mainClock.autoAdvance = false
-        lateinit var scope: CoroutineScope
-        rule.setContent {
-            scope = rememberCoroutineScope()
-            CompositionLocalProvider(LocalStillFrame provides true, LocalSkyMinute provides 12 * 60) {
-                SkyBackground(alwaysNight = false, weather = null, moving = false, drag = drag)
-            }
+    @Test fun nearMountainsPassFaster() {
+        scenery()
+        // Heights where only this ridge changes color: its slopes, over the colors behind.
+        fun skyline(color: Int): List<Int> {
+            val view = rule.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            return (0 until view.width).map { x -> (view.height / 2 until view.height).firstOrNull { bitmap.getPixel(x, it) == color } ?: view.height }
         }
-        rule.mainClock.advanceTimeBy(100)
-        val rest = sky()
-        rule.runOnUiThread { drag.to(-120f, 0f) }
-        rule.mainClock.advanceTimeBy(100)
-        assertFalse(rest == sky())
-        rule.runOnUiThread { scope.launch { drag.settle() } }
-        rule.mainClock.advanceTimeBy(1_000)
-        assertTrue(rest == sky())
+        val near = 0xFF2A4A88.toInt()
+        val far = 0xFF4A7AC0.toInt()
+        val before = skyline(near) to skyline(far)
+        rule.mainClock.advanceTimeBy(2_000)
+        val after = skyline(near) to skyline(far)
+        // How many pixels to the left the skyline went: the shift that fits best.
+        fun passed(a: List<Int>, b: List<Int>) = (0..120).minBy { by -> (0 until b.size - 120).count { kotlin.math.abs(a[it + by] - b[it]) > 1 } }
+        val nearBy = passed(before.first, after.first)
+        val farBy = passed(before.second, after.second)
+        // 18 and 8 dp a second, at two pixels a dp.
+        assertEquals(72f, nearBy.toFloat(), 8f)
+        assertEquals(32f, farBy.toFloat(), 8f)
+    }
+
+    /** Two seconds apart, to look at. */
+    @Test fun sceneryFrames() {
+        showLive(full, minute = 9 * 60 + 30)
+        repeat(3) {
+            snap("92-moving-$it")
+            rule.mainClock.advanceTimeBy(2_000)
+        }
     }
 
     @Test fun skyNightIgnoresTheClock() {
@@ -445,10 +491,10 @@ class ScreensTest {
     // ---- Motion: with less motion, the dialogue does not type itself out ----
 
     /** Like [show], but with the real clock: the frame is not frozen for a screenshot. */
-    private fun showLive(state: UiState) {
+    private fun showLive(state: UiState, minute: Int = 23 * 60) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyMinute provides 23 * 60) { HomeScreen(state, { events += it }) }
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyMinute provides minute) { HomeScreen(state, { events += it }) }
         }
         rule.mainClock.advanceTimeByFrame()
     }

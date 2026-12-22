@@ -204,8 +204,6 @@ data class UiState(
     val weather: Weather? = null,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
-    /** Android's battery saver is on: the scenery stands still. */
-    val batterySaver: Boolean = false,
     /** The full-color widget screen is showing instead of the 16-bit one. */
     val portalOpen: Boolean = false,
     /** The last change of [portalOpen] should not animate: the player came home from another app. */
