@@ -23,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pocketquest.launcher.data.SettingsStore
 import com.pocketquest.launcher.hud.GoldListenerService
 import com.pocketquest.launcher.hud.PhoneNotifications
+import com.pocketquest.launcher.hud.WeatherSource
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Bard
@@ -40,6 +41,9 @@ import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.Weather
+import com.pocketquest.launcher.model.WeatherKind
+import com.pocketquest.launcher.model.WeatherReport
 import com.pocketquest.launcher.model.WidgetChoice
 import com.pocketquest.launcher.model.WindowPalette
 import kotlinx.coroutines.CoroutineScope
@@ -215,6 +219,72 @@ class LauncherViewModelTest {
         assertEquals(Effect.RequestPermission(android.Manifest.permission.READ_CALENDAR), effects[1])
         assertEquals(Effect.OpenNotificationAccess, effects[2])
         assertEquals(Effect.OpenHomeSettings, effects[3])
+    }
+
+    // ---- Weather ----
+
+    private val rain = Weather(WeatherKind.RAIN, 10, 480, 960, fetchedAt = System.currentTimeMillis())
+
+    /** A loaded ViewModel with EQUIP open, a counted fake weather service and the effects it sends. */
+    private fun weatherVm(report: WeatherReport, asks: MutableList<Unit>, effects: MutableList<Effect>) = newVm().also { vm ->
+        vm.readWeather = { asks += Unit; report }
+        vm.waitFor("loading") { !it.loading }
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
+    }
+
+    @Test fun `WEATHER asks for location, then shows the weather, and off forgets it`() {
+        val asks = mutableListOf<Unit>()
+        val effects = mutableListOf<Effect>()
+        val vm = weatherVm(WeatherReport.Known(rain), asks, effects)
+        assertFalse(vm.state.value.settings.weather)
+
+        vm.onEvent(UiEvent.SetWeather(true))
+        vm.waitFor("the permission prompt") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.RequestPermission(WeatherSource.PERMISSION)), effects)
+        assertEquals(0, asks.size)
+
+        shadowOf(app).grantPermissions(WeatherSource.PERMISSION)
+        vm.onPermissionResult()
+        vm.waitFor("the weather") { it.weather == rain }
+        assertEquals("Rain falls on your land.", vm.state.value.message)
+        finishSaves()
+        // A new start shows it at once.
+        val again = newVm().apply { readWeather = { WeatherReport.NoAnswer } }
+        assertEquals(rain, again.waitFor("loading") { !it.loading }.weather)
+
+        vm.onEvent(UiEvent.SetWeather(false))
+        assertNull(vm.state.value.weather)
+        finishSaves()
+        val off = newVm().waitFor("loading") { !it.loading }
+        assertFalse(off.settings.weather)
+        assertNull(off.weather)
+    }
+
+    @Test fun `WEATHER turns itself off again without location`() {
+        val asks = mutableListOf<Unit>()
+        val vm = weatherVm(WeatherReport.Known(rain), asks, mutableListOf())
+        vm.onEvent(UiEvent.SetWeather(true))
+        vm.onPermissionResult()
+        assertFalse(vm.state.value.settings.weather)
+        assertTrue(vm.state.value.message, vm.state.value.message.startsWith("No location, no weather."))
+        assertEquals(0, asks.size)
+    }
+
+    @Test fun `the weather is only asked for while it is on`() {
+        shadowOf(app).grantPermissions(WeatherSource.PERMISSION)
+        val asks = mutableListOf<Unit>()
+        val vm = weatherVm(WeatherReport.NoAnswer, asks, mutableListOf())
+        scope.launch { vm.keepWeather() }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(10))
+        assertEquals(0, asks.size)
+
+        vm.onEvent(UiEvent.SetWeather(true))
+        vm.waitFor("the answer") { it.message.startsWith("No word from the clouds.") }
+        assertEquals(1, asks.size)
+        assertTrue(vm.state.value.settings.weather)
+        vm.onEvent(UiEvent.SetWeather(false))
+        finishSaves()
     }
 
     @Test fun `GOLD guide pages through the unlock steps, then opens the settings`() {

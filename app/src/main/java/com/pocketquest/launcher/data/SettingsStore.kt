@@ -13,6 +13,8 @@ import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Sky
+import com.pocketquest.launcher.model.Weather
+import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WindowPalette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -34,6 +36,8 @@ class SettingsStore(private val context: Context) {
         val motion = stringPreferencesKey("motion")
         val searchKeyboard = booleanPreferencesKey("search_keyboard")
         val sky = stringPreferencesKey("sky")
+        val weather = booleanPreferencesKey("weather")
+        val weatherReport = stringPreferencesKey("weather_report")
         val partySize = intPreferencesKey("party_size")
         val doubleTapLock = booleanPreferencesKey("double_tap_lock")
         val bard = booleanPreferencesKey("bard")
@@ -62,6 +66,8 @@ class SettingsStore(private val context: Context) {
         /** PORTAL's widgets, in order. */
         val widgets: List<PlacedWidget> = emptyList(),
         val pouches: List<Pouch> = emptyList(),
+        /** The last weather report, however old. */
+        val weather: Weather? = null,
     )
 
     val snapshots: Flow<Snapshot> = context.dataStore.data.map { p -> p.toSnapshot() }
@@ -79,6 +85,7 @@ class SettingsStore(private val context: Context) {
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
             searchKeyboard = this[Keys.searchKeyboard] ?: true,
             sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
+            weather = this[Keys.weather] ?: false,
             partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
             doubleTapLock = this[Keys.doubleTapLock] ?: false,
             bard = this[Keys.bard] ?: true,
@@ -90,6 +97,7 @@ class SettingsStore(private val context: Context) {
         hidden = decodeKeys(this[Keys.hidden].orEmpty()).toSet(),
         widgets = decodeWidgets(this[Keys.widgets].orEmpty()),
         pouches = decodePouches(this[Keys.pouches].orEmpty()),
+        weather = decodeWeather(this[Keys.weatherReport].orEmpty()),
     )
 
     suspend fun update(transform: (Settings) -> Settings) {
@@ -106,6 +114,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.motion] = next.motion.name
             p[Keys.searchKeyboard] = next.searchKeyboard
             p[Keys.sky] = next.sky.name
+            p[Keys.weather] = next.weather
             p[Keys.partySize] = next.partySize
             p[Keys.doubleTapLock] = next.doubleTapLock
             p[Keys.bard] = next.bard
@@ -127,6 +136,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun savePouches(pouches: List<Pouch>) {
         context.dataStore.edit { it[Keys.pouches] = encodePouches(pouches) }
+    }
+
+    /** Null forgets the last report. */
+    suspend fun saveWeather(weather: Weather?) {
+        context.dataStore.edit { p ->
+            if (weather == null) p.remove(Keys.weatherReport) else p[Keys.weatherReport] = encodeWeather(weather)
+        }
     }
 
     /** Counts a launch and adds a line to the adventure log (newest first, last [LOG_SIZE] kept). */
@@ -206,6 +222,21 @@ class SettingsStore(private val context: Context) {
                 if (p.size < 2) return@mapNotNull null
                 Pouch(p[0].toIntOrNull() ?: return@mapNotNull null, p[1], p.drop(2).filter { it.isNotEmpty() }.toSet())
             }.toList()
+
+        fun encodeWeather(w: Weather): String =
+            listOf(w.kind.name, w.windKmh, w.sunrise ?: "", w.sunset ?: "", w.fetchedAt).joinToString("\t")
+
+        fun decodeWeather(text: String): Weather? {
+            val p = text.split('\t')
+            if (p.size != 5) return null
+            return Weather(
+                kind = WeatherKind.entries.firstOrNull { it.name == p[0] } ?: return null,
+                windKmh = p[1].toIntOrNull() ?: return null,
+                sunrise = p[2].toIntOrNull(),
+                sunset = p[3].toIntOrNull(),
+                fetchedAt = p[4].toLongOrNull() ?: return null,
+            )
+        }
 
         fun encodeLog(log: List<LogEntry>): String =
             log.joinToString("\n") { listOf(it.time, it.appKey, it.text.replace('\t', ' ').replace('\n', ' ')).joinToString("\t") }

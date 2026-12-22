@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { vm.keepWeather() }
+        }
+        lifecycleScope.launch {
             vm.state.map { it.settings.rotate }.distinctUntilChanged().collect { rotate ->
                 // UNSPECIFIED follows Android's own auto-rotate switch.
                 requestedOrientation = if (rotate) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT

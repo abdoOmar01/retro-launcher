@@ -94,6 +94,9 @@ change is an old-style debug build, signed with a different key, so:
   explain in the Play Console why the app needs them: GOLD counts unread notifications and
   LETTERS shows them, with their buttons and replies; XP counts steps. None of it leaves the
   phone, except a reply, which goes to the app that posted the notification.
-- The Data safety form: the app has no internet permission and collects or shares no data.
+- The Data safety form: with EQUIP > WEATHER on (off by default) the app sends approximate location,
+  rounded to about 10 km, to Open-Meteo over HTTPS to fetch the weather. It is optional and not
+  stored. Nothing else is collected or shared. A privacy policy link is needed because of the
+  location permission.
 - Play installs don't hit the "restricted settings" lock or the Play Protect warning, which
   only apply to apps installed from a file.

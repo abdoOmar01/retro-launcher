@@ -561,6 +561,9 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             if (settings.sky == Sky.TIME) "Follows the time of day" else "Always a starry night",
             Sky.entries.map { it.label to (settings.sky == it) },
         ) { i -> onEvent(UiEvent.SetSky(Sky.entries[i])) }
+        ToggleRow("WEATHER", weatherHint(state), listOf("ON" to settings.weather, "OFF" to !settings.weather)) { i ->
+            onEvent(UiEvent.SetWeather(i == 0))
+        }
         ToggleRow("CRT FILTER", "Scanlines and vignette", listOf("ON" to settings.crt, "OFF" to !settings.crt)) { i ->
             onEvent(UiEvent.SetCrt(i == 0))
         }
@@ -577,6 +580,13 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             }
         }
     }
+}
+
+/** What the sky shows, with the credit Open-Meteo's license asks for. */
+private fun weatherHint(state: UiState): String = when {
+    !state.settings.weather -> "Goes online with your rough location"
+    state.settings.sky == Sky.NIGHT -> "Shows once SKY is TIME"
+    else -> (state.weather?.kindAt(System.currentTimeMillis())?.label ?: "No report yet") + ". Weather data by Open-Meteo.com"
 }
 
 @Composable

@@ -59,23 +59,11 @@ enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
 
 /** EQUIP > SKY: the scenery behind the windows. */
 enum class Sky(val label: String) {
-    /** Night, dawn, day or dusk, from the phone's clock. */
+    /** The sun and moon follow the phone's clock, and the weather shows if it is on. */
     TIME("TIME"),
+
+    /** Always a clear, starry night. */
     NIGHT("NIGHT"),
-}
-
-/** The four looks of the sky through the day. */
-enum class SkyPhase {
-    NIGHT, DAWN, DAY, DUSK;
-
-    companion object {
-        fun at(hour: Int): SkyPhase = when (hour) {
-            in 5..7 -> DAWN
-            in 8..16 -> DAY
-            in 17..19 -> DUSK
-            else -> NIGHT
-        }
-    }
 }
 
 enum class Spell(val title: String, val description: String) {
@@ -116,6 +104,8 @@ data class Settings(
     /** Opening ITEMS puts the cursor in FIND ITEM and brings up the keyboard. */
     val searchKeyboard: Boolean = true,
     val sky: Sky = Sky.TIME,
+    /** Show the real weather in the sky. Goes online with the rough location, so off until asked for. */
+    val weather: Boolean = false,
     /** Party members on the home screen: one of [PARTY_SIZES]. */
     val partySize: Int = 4,
     /** A double tap on the home screen's sky locks the phone (needs the lock service). */
@@ -210,8 +200,12 @@ data class UiState(
     val letterCursor: String? = null,
     val reply: Reply? = null,
     val skills: Skills = Skills.Loading,
+    /** The last weather report, which may be old; null while the weather is off or not known yet. */
+    val weather: Weather? = null,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
+    /** Android's battery saver is on: the scenery stands still. */
+    val batterySaver: Boolean = false,
     /** The full-color widget screen is showing instead of the 16-bit one. */
     val portalOpen: Boolean = false,
     /** The last change of [portalOpen] should not animate: the player came home from another app. */
@@ -295,6 +289,7 @@ sealed interface UiEvent {
     data class SetPalette(val palette: WindowPalette) : UiEvent
     data class SetCrt(val on: Boolean) : UiEvent
     data class SetSky(val sky: Sky) : UiEvent
+    data class SetWeather(val on: Boolean) : UiEvent
     data class SetSound(val on: Boolean) : UiEvent
     data class SetHaptics(val on: Boolean) : UiEvent
     data class SetSingleTap(val on: Boolean) : UiEvent

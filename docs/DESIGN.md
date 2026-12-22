@@ -30,14 +30,38 @@ Window colors (EQUIP), each a top-to-bottom gradient:
 
 Mist and white text reach 4.5:1 on every bottom color (checked by `PaletteTest`).
 
-Sky (EQUIP > SKY > TIME follows the clock; NIGHT keeps the night sky):
+Sky (EQUIP > SKY > TIME follows the clock; NIGHT keeps a clear night). Each look blends into the
+next over the 75 minutes before and after sunrise and sunset; the glow holds for the nearest 25.
+Those are 6:30 and 18:30, or the real ones once WEATHER is on:
 
-| Phase | Hours | Sky top → mid → bottom | Extras |
+| Phase | Around | Sky top → mid → bottom | Extras |
 |---|---|---|---|
-| NIGHT | 20–4 | `#05061A` → `#0B1038` → `#1A2360` | stars twinkle, crescent moon |
-| DAWN | 5–7 | `#1A2360` → `#6A4A8C` → `#F0905A` | faint stars, low orange sun |
-| DAY | 8–16 | `#2C64D8` → `#5C9CF0` → `#A8D8F8` | gold sun, no stars |
-| DUSK | 17–19 | `#140C38` → `#5A2A6A` → `#E0603A` | some stars, low orange sun |
+| NIGHT | sunset to sunrise | `#05061A` → `#0B1038` → `#1A2360` | stars twinkle, crescent moon |
+| DAWN | sunrise | `#1A2360` → `#6A4A8C` → `#F0905A` | faint stars, low orange sun |
+| DAY | sunrise to sunset | `#2C64D8` → `#5C9CF0` → `#A8D8F8` | gold sun, no stars |
+| DUSK | sunset | `#140C38` → `#5A2A6A` → `#E0603A` | some stars, low orange sun |
+
+**Sun and moon** (`model/SkyClock.kt`): the sun crosses from the left horizon at sunrise to the
+right one at sunset, then the moon does the same until sunrise. The top of the arc fits the
+strip of sky between NEXT QUEST and the guide box.
+
+**Weather** (EQUIP > WEATHER, `model/Weather.kt`; colors turn grey by the gloom):
+
+| Kind | WMO codes | Gloom | In the sky |
+|---|---|---|---|
+| CLEAR | 0, 1 | 0% | nothing |
+| CLOUDY | 2 | 12% | a few clouds |
+| OVERCAST | 3 | 75% | many clouds |
+| FOG | 45, 48 | 60% | three rolling banks among the mountains |
+| DRIZZLE | 51–57 | 60% | short, slow rain |
+| RAIN | 61–67, 80–82 | 80% | slanted by the wind |
+| SNOW | 71–77, 85, 86 | 60% | swaying flakes |
+| STORM | 95–99 | 100% | heavy rain; one 16% white flash with a bolt, at least 8 s apart |
+
+**Movement** (`ui/components/SkyScene.kt`): about 12 steps a second. The far ridge scrolls at
+2dp a second, the near one at 5dp, clouds with the wind. Tilting the phone moves the nearest layer
+up to 14dp and a swipe pulls it up to 36dp; farther layers move less. All of it rests with less
+motion or battery saver.
 
 **Window:** gradient fill, 2px white border, 6px radius, a 2px ink ring outside
 and inside the border, and a hard drop shadow offset 4px right and 6px down.

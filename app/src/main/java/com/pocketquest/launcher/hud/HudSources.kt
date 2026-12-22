@@ -18,10 +18,13 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.CalendarContract
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Tilt
+import com.pocketquest.launcher.model.TiltFilter
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +78,38 @@ fun stepTotalFlow(context: Context): Flow<Int> = callbackFlow {
     }
     sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     awaitClose { sm.unregisterListener(listener) }
+}
+
+/** How the phone leans, for the scenery. [quarterTurns] tells how the screen is turned now (Surface.ROTATION_*). */
+fun tiltFlow(context: Context, quarterTurns: () -> Int): Flow<Tilt> = callbackFlow {
+    val sm = context.getSystemService(SensorManager::class.java)
+    // Phones without a gyroscope may lack the gravity sensor; the filter calms the plain one.
+    val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    if (sensor == null) {
+        close()
+        return@callbackFlow
+    }
+    val filter = TiltFilter()
+    val listener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val g = SensorManager.GRAVITY_EARTH
+            trySend(filter.next(event.values[0] / g, event.values[1] / g, quarterTurns()))
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+    sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+    awaitClose { sm.unregisterListener(listener) }
+}
+
+/** Whether Android's battery saver is on. */
+fun batterySaverFlow(context: Context): Flow<Boolean> = callbackFlow {
+    val power = context.getSystemService(PowerManager::class.java)
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) { trySend(power?.isPowerSaveMode == true) }
+    }
+    ContextCompat.registerReceiver(context, receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+    trySend(power?.isPowerSaveMode == true)
+    awaitClose { context.unregisterReceiver(receiver) }
 }
 
 /** GOLD: whether the player has given this launcher notification access. */

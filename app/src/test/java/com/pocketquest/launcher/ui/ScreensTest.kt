@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -39,13 +43,20 @@ import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.Weather
+import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.ui.components.LocalIconLoader
-import com.pocketquest.launcher.ui.components.LocalSkyHour
+import com.pocketquest.launcher.ui.components.LocalSkyMinute
 import com.pocketquest.launcher.ui.components.LocalStillFrame
+import com.pocketquest.launcher.ui.components.SceneryDrag
+import com.pocketquest.launcher.ui.components.SkyBackground
 import com.pocketquest.launcher.ui.home.HomeScreen
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,9 +80,9 @@ class ScreensTest {
     private val base = Fixtures.home
 
     /** [hour] fixes the sky (23 is night) so screenshots don't depend on when tests run. */
-    private fun show(state: UiState, hour: Int = 23) {
+    private fun show(state: UiState, hour: Int = 23, minute: Int = 0) {
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true, LocalSkyHour provides hour) {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true, LocalSkyMinute provides hour * 60 + minute) {
                 HomeScreen(state, { events += it })
             }
         }
@@ -105,6 +116,121 @@ class ScreensTest {
     @Test fun homeAtDusk() {
         show(base.copy(settings = base.settings.copy(palette = WindowPalette.ROSE)), hour = 18)
         snap("25-home-dusk-rose")
+    }
+
+    // ---- The sky: sun, moon, weather and movement ----
+
+    @Test fun skySunrise() { show(base, hour = 7); snap("70-sky-sunrise") }
+    @Test fun skyMorning() { show(base, hour = 9); snap("71-sky-morning") }
+    @Test fun skyNoon() { show(base, hour = 12, minute = 30); snap("72-sky-noon") }
+    @Test fun skySunset() { show(base, hour = 17, minute = 50); snap("73-sky-sunset") }
+    @Test fun skyMoonrise() { show(base, hour = 19, minute = 40); snap("74-sky-moonrise") }
+    @Test fun skyMidnight() { show(base, hour = 0, minute = 30); snap("75-sky-midnight") }
+
+    private fun under(kind: WeatherKind, wind: Int = 15) = base.copy(
+        settings = base.settings.copy(weather = true),
+        weather = Weather(kind, windKmh = wind, fetchedAt = System.currentTimeMillis()),
+    )
+
+    private fun weatherShot(kind: WeatherKind, hour: Int, name: String) { show(under(kind), hour = hour); snap(name) }
+
+    @Test fun weatherCloudy() = weatherShot(WeatherKind.CLOUDY, 10, "80-weather-cloudy")
+    @Test fun weatherOvercast() = weatherShot(WeatherKind.OVERCAST, 10, "81-weather-overcast")
+    @Test fun weatherFog() = weatherShot(WeatherKind.FOG, 9, "82-weather-fog")
+    @Test fun weatherDrizzle() = weatherShot(WeatherKind.DRIZZLE, 15, "83-weather-drizzle")
+    @Test fun weatherRain() = weatherShot(WeatherKind.RAIN, 14, "84-weather-rain")
+    @Test fun weatherRainAtNight() = weatherShot(WeatherKind.RAIN, 22, "85-weather-rain-night")
+    @Test fun weatherSnow() = weatherShot(WeatherKind.SNOW, 11, "86-weather-snow")
+    @Test fun weatherStorm() = weatherShot(WeatherKind.STORM, 16, "87-weather-storm")
+
+    @Test fun weatherOnAShortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        weatherShot(WeatherKind.CLOUDY, 16, "88-weather-short-screen")
+    }
+
+    @Test fun weatherLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        weatherShot(WeatherKind.CLOUDY, 15, "89-weather-landscape")
+    }
+
+    @Test fun weatherSwitch() {
+        show(under(WeatherKind.RAIN).copy(menu = Menu.EQUIP), hour = 14)
+        rule.onNodeWithText("Rain. Weather data by Open-Meteo.com").performScrollTo().assertIsDisplayed()
+        snap("90-equip-weather")
+    }
+
+    @Test fun weatherIsOffUntilTurnedOn() {
+        show(base.copy(menu = Menu.EQUIP))
+        rule.onNodeWithText("Goes online with your rough location").performScrollTo().assertIsDisplayed()
+    }
+
+    /** What is on screen where the sky shows, between the next quest and the guide box. */
+    private fun sky(): List<Int> {
+        val view = rule.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        val top = view.height * 68 / 100
+        val pixels = IntArray(view.width * (view.height * 83 / 100 - top))
+        bitmap.getPixels(pixels, 0, view.width, 0, top, view.width, pixels.size / view.width)
+        // The blinking arrow in the swipe hint is not scenery.
+        return pixels.filterIndexed { i, _ -> (i % view.width) !in view.width / 4..view.width * 3 / 4 }
+    }
+
+    private val full = base.copy(settings = base.settings.copy(motion = Motion.FULL))
+
+    @Test fun sceneryMovesByItself() {
+        showLive(full)
+        val before = sky()
+        rule.mainClock.advanceTimeBy(3_000)
+        assertFalse(before == sky())
+    }
+
+    @Test fun aStormFlashes() {
+        showLive(under(WeatherKind.STORM).let { it.copy(settings = it.settings.copy(motion = Motion.FULL)) })
+        fun light() = sky().sumOf { (it and 0xFF).toLong() }
+        rule.mainClock.advanceTimeBy(7_400)
+        val before = light()
+        // The scenery's clock starts at 40 s; the next strike is at 47.68 s.
+        rule.mainClock.advanceTimeBy(370)
+        snap("91-weather-lightning")
+        assertTrue(light() > before * 1.1)
+        rule.mainClock.advanceTimeBy(400)
+        assertTrue(light() < before * 1.05)
+    }
+
+    @Test fun sceneryRestsWithLessMotionAndInBatterySaver() {
+        var state by mutableStateOf(full.copy(settings = full.settings.copy(motion = Motion.LESS)))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyMinute provides 12 * 60) { HomeScreen(state, { events += it }) }
+        }
+        rule.mainClock.advanceTimeBy(500)
+        val before = sky()
+        rule.mainClock.advanceTimeBy(3_000)
+        assertTrue(before == sky())
+        state = full.copy(batterySaver = true)
+        rule.mainClock.advanceTimeBy(3_000)
+        assertTrue(before == sky())
+    }
+
+    @Test fun sceneryFollowsASwipeAndSettles() {
+        val drag = SceneryDrag()
+        rule.mainClock.autoAdvance = false
+        lateinit var scope: CoroutineScope
+        rule.setContent {
+            scope = rememberCoroutineScope()
+            CompositionLocalProvider(LocalStillFrame provides true, LocalSkyMinute provides 12 * 60) {
+                SkyBackground(alwaysNight = false, weather = null, moving = false, drag = drag)
+            }
+        }
+        rule.mainClock.advanceTimeBy(100)
+        val rest = sky()
+        rule.runOnUiThread { drag.to(-120f, 0f) }
+        rule.mainClock.advanceTimeBy(100)
+        assertFalse(rest == sky())
+        rule.runOnUiThread { scope.launch { drag.settle() } }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue(rest == sky())
     }
 
     @Test fun skyNightIgnoresTheClock() {
@@ -322,7 +448,7 @@ class ScreensTest {
     private fun showLive(state: UiState) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyHour provides 23) { HomeScreen(state, { events += it }) }
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalSkyMinute provides 23 * 60) { HomeScreen(state, { events += it }) }
         }
         rule.mainClock.advanceTimeByFrame()
     }

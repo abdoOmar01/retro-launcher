@@ -36,6 +36,8 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 </tr>
 <tr>
 <td align="center" width="33%"><img src="docs/screenshots/61-letters.png" alt="LETTERS: notifications in 16-bit style, one unfolded with its buttons"><br><b>LETTERS</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/73-sky-sunset.png" alt="The home screen at sunset, the sun sinking behind the mountains"><br><b>SUNSET</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/84-weather-rain.png" alt="The home screen on a rainy afternoon"><br><b>WEATHER</b></td>
 </tr>
 </table>
 
@@ -54,10 +56,12 @@ It works on its side too:
 - **Music controls**: a bard shows the song that is playing.
 - **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
-- **Your colors**: six window colors, a sky that follows the time of day, an optional CRT
-  filter, and pixel or original icons.
+- **Your colors**: six window colors, an optional CRT filter, and pixel or original icons.
+- **A living sky**: the sun crosses the sky by day and the moon by night, over mountains that
+  drift past, lean with your phone and follow your swipes. Turn on the weather and your real
+  clouds, rain, snow, fog and storms roll in.
 - **Chiptune sounds**, generated in code. They can be turned off.
-- **Private**: the app has no internet permission.
+- **Private**: nothing goes online unless you turn on the weather, which sends only your rough location.
 
 <details>
 <summary><b>Everything it does, menu by menu</b></summary>
@@ -80,7 +84,7 @@ It works on its side too:
   **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
 - **EQUIP**: window color (Azure, Ember, Moss, Dusk, Slate, Rose), sky (follows the time of day,
-  or always night), CRT scanline filter, pixel or original icons.
+  or always night), weather (off until you turn it on), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG**: sound, haptics, one or two taps to open, motion, search keyboard, party size,
   double tap to lock, what a swipe down opens, BARD, turn with the phone, step goal, set as home app.
@@ -97,7 +101,8 @@ It works on its side too:
 - **Gestures**: swipe up for ITEMS, swipe left for PORTAL, swipe down for LETTERS (or, while GOLD is off, Android's notification shade), and (when turned on)
   double tap the sky to lock the phone. Tap TIME for the clock app, HP for the battery page.
 - **Less motion**: CONFIG > MOTION > LESS (or Android's "Remove animations", which AUTO follows)
-  shows text at once and stops the blinking, bobbing, twinkling, the launch wipe and PORTAL's pixels.
+  shows text at once and stops the blinking, bobbing, twinkling, the moving scenery, the launch
+  wipe and PORTAL's pixels. Android's battery saver also holds the scenery still.
 - **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
   HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
 - **HUD**: HP = battery, XP = steps today (toward CONFIG's step goal), GOLD = unread
@@ -159,7 +164,14 @@ Every push builds a debug APK: open the latest green **Android** run in the
 
 ## Privacy
 
-Nothing leaves the phone; the app has no internet permission. GOLD uses notification access
+Pocket Quest goes online for one thing only: the weather, which is off until you turn it on in
+EQUIP > WEATHER. While it is on and the home screen is showing, it asks
+[Open-Meteo](https://open-meteo.com) for the weather about every half hour. That request carries
+your approximate location, rounded to about 10 km, and no account, name or device id; like any
+website, Open-Meteo also sees your IP address. The location is not stored. The last report (the
+weather and the times of sunrise and sunset) is, and turning WEATHER off deletes it.
+
+Nothing else leaves the phone. GOLD uses notification access
 to count unread notifications (in total, and per app for the badges on party members).
 LETTERS uses it to show them: what they say is read only while that window is open, kept in
 memory until it closes, and never stored. A reply goes to the app that sent the notification,
@@ -173,6 +185,8 @@ event's title and time.
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
+- The weather, the tilting scenery and its battery use have not been tried on a real phone yet.
+- Without WEATHER the sun rises at 6:30 and sets at 18:30 everywhere.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
 - PARTY SKILLS shows shortcuts for party members only, not for every app.
@@ -221,9 +235,9 @@ Newer Compose releases need plugin 9.1 and compileSdk 37. R8 is pinned to 9.6.3 
 app/src/main/java/com/pocketquest/launcher/
   MainActivity.kt          home activity; runs launches, intents and permission prompts
   LauncherViewModel.kt     all launcher behavior: taps, menus, party, messages, HUD
-  model/                   UI state, events, leveling
+  model/                   UI state, events, leveling, the sun and moon's path
   data/                    installed apps (LauncherApps), saved settings (DataStore)
-  hud/                     battery, steps, GOLD notification counter, LETTERS, BARD, calendar, flashlight
+  hud/                     battery, steps, GOLD notification counter, LETTERS, BARD, calendar, flashlight, weather
   widgets/                 hosts other apps' widgets for PORTAL
   pixel/                   icon pixelation, PORTAL's mosaic frames, hand-drawn sprites, icon cache
   audio/                   chiptune generator and player
@@ -236,6 +250,9 @@ licenses/                  font licenses (SIL OFL)
 ```
 
 </details>
+
+Weather data by [Open-Meteo.com](https://open-meteo.com), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The app started as an interactive HTML mockup, which is still here: open `mockup/index.html`
 in a browser. The look is described in [docs/DESIGN.md](docs/DESIGN.md).

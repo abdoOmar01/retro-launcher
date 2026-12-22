@@ -3,7 +3,10 @@ package com.pocketquest.launcher.data
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.Pouch
+import com.pocketquest.launcher.model.Weather
+import com.pocketquest.launcher.model.WeatherKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SettingsCodecTest {
@@ -38,6 +41,13 @@ class SettingsCodecTest {
         assertEquals("A B", SettingsStore.decodePouches(SettingsStore.encodePouches(listOf(Pouch(2, "A\tB")))).single().name)
         assertEquals(emptyList<Pouch>(), SettingsStore.decodePouches(""))
         assertEquals(emptyList<Pouch>(), SettingsStore.decodePouches("x\tNOPE\tk"))
+    }
+
+    @Test fun `the weather report round trips, with or without sun times`() {
+        val full = Weather(WeatherKind.SNOW, 12, 484, 954, 1_797_940_800_000)
+        val polar = Weather(WeatherKind.CLEAR, fetchedAt = 1)
+        listOf(full, polar).forEach { assertEquals(it, SettingsStore.decodeWeather(SettingsStore.encodeWeather(it))) }
+        listOf("", "HAIL\t1\t2\t3\t4", "RAIN\tx\t2\t3\t4", "RAIN\t1").forEach { assertNull(it, SettingsStore.decodeWeather(it)) }
     }
 
     @Test fun `key lists round trip and blank lines are dropped`() {
