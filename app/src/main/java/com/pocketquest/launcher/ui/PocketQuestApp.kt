@@ -13,6 +13,9 @@ import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.ui.components.IconLoader
 import com.pocketquest.launcher.ui.components.LocalIconLoader
 import com.pocketquest.launcher.ui.home.HomeScreen
+import com.pocketquest.launcher.ui.portal.HostedWidgets
+import com.pocketquest.launcher.ui.portal.LocalWidgetViews
+import com.pocketquest.launcher.ui.portal.PortalScreen
 
 @Composable
 fun PocketQuestApp(vm: LauncherViewModel) {
@@ -23,9 +26,11 @@ fun PocketQuestApp(vm: LauncherViewModel) {
             override suspend fun loadSkill(skill: AppShortcut, pixel: Boolean) = vm.icons.skillIcon(skill, pixel)
         }
     }
+    val widgets = remember(vm) { HostedWidgets(vm.widgetHost) }
     // A home screen has nowhere to go back to: Back closes windows and otherwise does nothing.
     BackHandler { vm.onEvent(UiEvent.Back) }
-    CompositionLocalProvider(LocalIconLoader provides loader) {
-        HomeScreen(state, vm::onEvent)
+    CompositionLocalProvider(LocalIconLoader provides loader, LocalWidgetViews provides widgets) {
+        HomeScreen(state, vm::onEvent, away = state.portalOpen)
+        if (state.portalOpen) PortalScreen(state, vm::onEvent)
     }
 }

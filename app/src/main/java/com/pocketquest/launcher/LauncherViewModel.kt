@@ -34,6 +34,7 @@ import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
@@ -42,7 +43,10 @@ import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.WidgetChoice
+import com.pocketquest.launcher.model.WidgetGrid
 import com.pocketquest.launcher.pixel.IconRepository
+import com.pocketquest.launcher.widgets.WidgetHost
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -68,6 +72,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val context = application
     val apps = AppRepository(application)
     val icons = IconRepository(application.cacheDir, apps)
+    val widgetHost = WidgetHost(application)
     private val store = SettingsStore(application)
     private val synth = ChipSynth()
     private val torch = Torch(application)
@@ -91,6 +96,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var page = 0
     private var afterPages: (() -> Unit)? = null
     private var goldGuideShowing = false
+
+    /** The widget waiting for Android's "allow" prompt, and the new one whose setup screen is open. */
+    private var askedWidget: Pair<Int, WidgetChoice>? = null
+    private var settingUpWidget: Int? = null
+    private var widgetsChecked = false
     private var stepsJob: Job? = null
     private var skillsJob: Job? = null
 
@@ -102,6 +112,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val byKey = list.associateBy { it.key }
                 val partyKeys = snap.party ?: withContext(Dispatchers.IO) { apps.defaultParty(list) }.also { store.saveParty(it) }
                 savedParty = partyKeys
+                // After the first look the state is ahead of what is saved, never behind it.
+                val firstWidgets = if (widgetsChecked) null else checkWidgets(snap.widgets)
                 val partyBefore = _state.value.party.map { it.key }
                 _state.update { s ->
                     s.copy(
@@ -114,6 +126,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         showHidden = s.showHidden && list.any { it.key in snap.hidden },
                         itemCursor = s.itemCursor?.takeIf { it in byKey },
                         actionTarget = s.actionTarget?.let { byKey[it.key] },
+                        widgets = firstWidgets ?: s.widgets,
                     )
                 }
                 if (showingGreeting) say(greeting(), greeting = true)
@@ -160,9 +173,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** The home button was pressed while the launcher was already showing. */
-    fun onHome() {
+    /** The home button was pressed: with the launcher [alreadyShowing], or to come back to it. */
+    fun onHome(alreadyShowing: Boolean = true) {
         armedSlot = -1
+        if (_state.value.portalOpen) {
+            if (alreadyShowing) sfx(Sfx.UNWARP)
+            _state.update { it.copy(portalOpen = false, portalInstant = !alreadyShowing, pickingWidget = false, heldWidget = null) }
+        }
         _state.update { it.copy(menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false) }
         say(greeting(), greeting = true)
     }
@@ -264,6 +281,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 send(Effect.ExpandNotifications)
             }
             UiEvent.AdvanceDialogue -> advanceDialogue()
+            UiEvent.OpenPortal -> openPortal()
+            UiEvent.ClosePortal -> closePortal()
+            UiEvent.PickWidget -> pickWidget()
+            is UiEvent.AddWidget -> addWidget(event.choice)
+            is UiEvent.HoldWidget -> {
+                if (_state.value.settings.haptics) buzz()
+                _state.update { it.copy(heldWidget = event.id) }
+            }
+            is UiEvent.ResizeWidget -> saveWidgets(
+                _state.value.widgets.map { w ->
+                    if (w.id != event.id) w else w.copy(
+                        spanX = event.spanX.coerceIn(1, WidgetGrid.COLUMNS),
+                        spanY = event.spanY.coerceIn(1, WidgetGrid.MAX_SPAN_Y),
+                    )
+                },
+            )
+            is UiEvent.MoveWidget -> saveWidgets(WidgetGrid.move(_state.value.widgets, event.id, event.by))
+            is UiEvent.OpenWidgetSettings -> {
+                _state.update { it.copy(heldWidget = null) }
+                send(Effect.SetUpWidget(event.id))
+            }
+            is UiEvent.RemoveWidget -> removeWidget(event.id)
             is UiEvent.UseSkill -> useSkill(event.skill)
             is UiEvent.Jump -> sfx(Sfx.BLIP, haptic = true)
             UiEvent.SetAsHome -> {
@@ -343,6 +382,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun back() {
         val s = _state.value
         when {
+            // PORTAL is outside the 16-bit world: no blips in there.
+            s.heldWidget != null -> _state.update { it.copy(heldWidget = null) }
+            s.pickingWidget -> _state.update { it.copy(pickingWidget = false) }
+            s.portalOpen -> closePortal()
             s.actionTarget != null -> {
                 sfx(Sfx.CANCEL)
                 _state.update { it.copy(actionTarget = null) }
@@ -608,6 +651,95 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             _state.update { it.copy(skills = skills) }
         }
+    }
+
+    // ---- PORTAL (widgets) ---------------------------------------------------------------------
+
+    private fun openPortal() {
+        if (_state.value.portalOpen || _state.value.launching != null) return
+        armedSlot = -1
+        sfx(Sfx.WARP, haptic = true)
+        _state.update {
+            it.copy(portalOpen = true, portalInstant = false, menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false)
+        }
+        say("Beyond the portal lies a world of many colors.")
+    }
+
+    private fun closePortal() {
+        if (!_state.value.portalOpen) return
+        sfx(Sfx.UNWARP, haptic = true)
+        _state.update { it.copy(portalOpen = false, portalInstant = false, pickingWidget = false, heldWidget = null) }
+        say(greeting(), greeting = true)
+    }
+
+    private fun pickWidget() {
+        _state.update { it.copy(pickingWidget = true, heldWidget = null) }
+        // Read again each time: apps come and go. The last list stays up meanwhile.
+        viewModelScope.launch {
+            val choices = withContext(Dispatchers.IO) { widgetHost.choices() }
+            _state.update { it.copy(widgetChoices = choices) }
+        }
+    }
+
+    private fun addWidget(choice: WidgetChoice) {
+        // An earlier request Android never answered.
+        askedWidget?.let { (id, _) -> widgetHost.delete(id) }
+        askedWidget = null
+        val id = widgetHost.allocate()
+        if (widgetHost.bind(id, choice)) {
+            placeWidget(id, choice)
+        } else {
+            askedWidget = id to choice
+            send(Effect.AskForWidget(id, choice))
+        }
+    }
+
+    /** The player answered Android's "allow widgets" prompt. */
+    fun onWidgetAnswer(allowed: Boolean) {
+        val (id, choice) = askedWidget ?: return
+        askedWidget = null
+        if (allowed) placeWidget(id, choice) else widgetHost.delete(id)
+    }
+
+    /** Saved before its setup screen opens, so nothing is lost if Android ends the app meanwhile. */
+    private fun placeWidget(id: Int, choice: WidgetChoice) {
+        saveWidgets(_state.value.widgets + PlacedWidget(id, choice.provider, choice.label, choice.spanX, choice.spanY))
+        _state.update { it.copy(pickingWidget = false) }
+        if (widgetHost.needsSetup(id)) {
+            settingUpWidget = id
+            send(Effect.SetUpWidget(id))
+        }
+    }
+
+    /** A setup screen closed. Leaving a new widget's without finishing takes the widget away again. */
+    fun onWidgetSetUp(done: Boolean) {
+        val id = settingUpWidget ?: return
+        settingUpWidget = null
+        if (!done) removeWidget(id)
+    }
+
+    private fun removeWidget(id: Int) {
+        widgetHost.delete(id)
+        _state.update { it.copy(heldWidget = null) }
+        saveWidgets(_state.value.widgets.filter { it.id != id })
+    }
+
+    private fun saveWidgets(widgets: List<PlacedWidget>) {
+        _state.update { it.copy(widgets = widgets) }
+        viewModelScope.launch { store.saveWidgets(widgets) }
+    }
+
+    /**
+     * Once per start: drops saved widgets Android doesn't know (settings restored onto a new
+     * phone) and tells Android to forget the ones that were never saved.
+     */
+    private suspend fun checkWidgets(saved: List<PlacedWidget>): List<PlacedWidget> {
+        widgetsChecked = true
+        val known = widgetHost.ids()
+        val kept = saved.filter { it.id in known }
+        (known - kept.map { it.id }.toSet()).filter { it != askedWidget?.first }.forEach(widgetHost::delete)
+        if (kept.size != saved.size) store.saveWidgets(kept)
+        return kept
     }
 
     // ---- HUD ------------------------------------------------------------------------------

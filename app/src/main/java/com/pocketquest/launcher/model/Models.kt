@@ -185,6 +185,18 @@ data class UiState(
     val skills: Skills = Skills.Loading,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
+    /** The full-color widget screen is showing instead of the 16-bit one. */
+    val portalOpen: Boolean = false,
+    /** The last change of [portalOpen] should not animate: the player came home from another app. */
+    val portalInstant: Boolean = false,
+    /** PORTAL's widgets, in the order the grid places them. */
+    val widgets: List<PlacedWidget> = emptyList(),
+    /** The widget picker is open over PORTAL. */
+    val pickingWidget: Boolean = false,
+    /** Widgets on offer; null while they are being read. */
+    val widgetChoices: List<WidgetChoice>? = null,
+    /** The widget whose hold sheet is open. */
+    val heldWidget: Int? = null,
 ) {
     /** True when text should appear at once and nothing should blink, bob or wipe. */
     val reduceMotion: Boolean
@@ -252,6 +264,18 @@ sealed interface UiEvent {
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
 
+    data object OpenPortal : UiEvent
+    data object ClosePortal : UiEvent
+    data object PickWidget : UiEvent
+    data class AddWidget(val choice: WidgetChoice) : UiEvent
+    data class HoldWidget(val id: Int) : UiEvent
+    data class ResizeWidget(val id: Int, val spanX: Int, val spanY: Int) : UiEvent
+
+    /** Earlier (negative) or later in PORTAL's order. */
+    data class MoveWidget(val id: Int, val by: Int) : UiEvent
+    data class OpenWidgetSettings(val id: Int) : UiEvent
+    data class RemoveWidget(val id: Int) : UiEvent
+
     /** The A–Z strip in ITEMS jumped to [letter]; the list scrolls itself, this only plays the blip. */
     data class Jump(val letter: Char) : UiEvent
 }
@@ -272,4 +296,8 @@ sealed interface Effect {
     data object ExpandNotifications : Effect
     data object LockScreen : Effect
     data object OpenAccessibilitySettings : Effect
+
+    /** Ask Android to let this launcher show [choice] as widget [id]. */
+    data class AskForWidget(val id: Int, val choice: WidgetChoice) : Effect
+    data class SetUpWidget(val id: Int) : Effect
 }

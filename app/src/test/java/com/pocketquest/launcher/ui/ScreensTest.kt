@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
@@ -452,6 +453,20 @@ class ScreensTest {
         show(base)
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.3f) }
         assertTrue(events.toString(), UiEvent.OpenMenu(Menu.ITEMS) in events)
+    }
+
+    @Test fun portalOpensByCommandAndBySwipingLeft() {
+        show(base)
+        rule.onNodeWithText("PORTAL").performClick()
+        // Up and down count for the other swipes, so a slightly slanted one still works.
+        rule.onRoot().performTouchInput { swipe(percentOffset(0.8f, 0.7f), percentOffset(0.2f, 0.72f)) }
+        assertEquals(listOf<UiEvent>(UiEvent.OpenPortal, UiEvent.OpenPortal), events)
+    }
+
+    @Test fun swipingRightOnTheHomeScreenDoesNothing() {
+        show(base)
+        rule.onRoot().performTouchInput { swipe(percentOffset(0.2f, 0.7f), percentOffset(0.8f, 0.7f)) }
+        assertEquals(emptyList<UiEvent>(), events)
     }
 
     @Test fun itemsMenuInput() {

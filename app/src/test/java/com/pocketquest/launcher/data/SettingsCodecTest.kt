@@ -1,6 +1,7 @@
 package com.pocketquest.launcher.data
 
 import com.pocketquest.launcher.model.LogEntry
+import com.pocketquest.launcher.model.PlacedWidget
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,6 +21,14 @@ class SettingsCodecTest {
         assertEquals(2, back.size)
         assertEquals("Used MAIL X", back[0].text)
         assertEquals(log[1], back[1])
+    }
+
+    @Test fun `widgets round trip and broken lines are skipped`() {
+        val widgets = listOf(PlacedWidget(7, "com.a/com.a.Clock", "Clock\tbig", 4, 2), PlacedWidget(12, "com.b/.W", "", 1, 1))
+        val text = SettingsStore.encodeWidgets(widgets)
+        assertEquals(listOf(widgets[0].copy(label = "Clock big"), widgets[1]), SettingsStore.decodeWidgets(text))
+        assertEquals(widgets.drop(1), SettingsStore.decodeWidgets("x\tp\t1\t1\tl\nbroken\n" + text.lines()[1]))
+        assertEquals(emptyList<PlacedWidget>(), SettingsStore.decodeWidgets(""))
     }
 
     @Test fun `key lists round trip and blank lines are dropped`() {

@@ -3,6 +3,7 @@ package com.pocketquest.launcher.ui.home
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -87,7 +89,7 @@ import kotlinx.coroutines.delay
 /** Sizes that shrink on short screens so everything still fits. */
 private class Metrics(val compact: Boolean) {
     val dialogue: Dp = if (compact) 96.dp else 120.dp
-    val commandRow: Dp = if (compact) 34.dp else 40.dp
+    val commandRow: Dp = if (compact) 28.dp else 33.dp
 }
 
 /**
@@ -97,12 +99,14 @@ private class Metrics(val compact: Boolean) {
  */
 const val MAX_FONT_SCALE = 1.3f
 
+/** [away] keeps the screen ready but unseen, still and silent while PORTAL covers it. */
 @Composable
-fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier, away: Boolean = false) {
     val density = LocalDensity.current
     val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)) }
-    CompositionLocalProvider(LocalDensity provides capped, LocalReduceMotion provides state.reduceMotion) {
-        HomeContent(state, onEvent, modifier)
+    CompositionLocalProvider(LocalDensity provides capped, LocalReduceMotion provides (state.reduceMotion || away)) {
+        // Not drawing it also lets the wallpaper behind the window show.
+        HomeContent(state, onEvent, if (away) modifier.drawWithContent { }.clearAndSetSemantics { } else modifier)
     }
 }
 
@@ -140,6 +144,14 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                             }
                         },
                     ) { _, dy -> total += dy }
+                }
+                .pointerInput(menuOpen) {
+                    if (menuOpen) return@pointerInput
+                    var total = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenPortal) },
+                    ) { _, dx -> total += dx }
                 }
                 .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
                 .statusBarsPadding()
@@ -455,20 +467,20 @@ private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp?
             .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // With no fixed height the rows share the window's height (landscape).
+        val row = Modifier.fillMaxWidth().then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier.weight(1f).heightIn(min = 24.dp))
         Menu.entries.forEach { menu ->
-            val selected = current == menu
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    // With no fixed height the rows share the window's height (landscape).
-                    .then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier.weight(1f).heightIn(min = 28.dp))
-                    .retroClick("Open ${menu.name.lowercase()}") { onEvent(UiEvent.OpenMenu(menu)) },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (selected) PixelHand()
-                Txt(menu.name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp), maxLines = 1, shrinkToFit = true)
-            }
+            CommandRow(menu.name, selected = current == menu, row) { onEvent(UiEvent.OpenMenu(menu)) }
         }
+        CommandRow("PORTAL", selected = false, row) { onEvent(UiEvent.OpenPortal) }
+    }
+}
+
+@Composable
+private fun CommandRow(name: String, selected: Boolean, modifier: Modifier, onTap: () -> Unit) {
+    Box(modifier.retroClick("Open ${name.lowercase()}", onClick = onTap), contentAlignment = Alignment.CenterStart) {
+        if (selected) PixelHand()
+        Txt(name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp), maxLines = 1, shrinkToFit = true)
     }
 }
 

@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -34,8 +35,13 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
+    private var nightMode = 0
     private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.onPermissionResult()
+    }
+
+    private val askWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vm.onWidgetAnswer(it.resultCode == RESULT_OK)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +50,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         setContent { PocketQuestApp(vm) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -58,6 +65,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.widgetHost.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.widgetHost.stop()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        vm.widgetHost.clearViews()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        // Widgets pick their dark or light look when they are built.
+        if (night != nightMode) vm.widgetHost.clearViews()
+        nightMode = night
+        super.onConfigurationChanged(newConfig)
+    }
+
+    // Widget setup screens can only be opened the old way, by request code.
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == WIDGET_SETUP) vm.onWidgetSetUp(resultCode == RESULT_OK)
+    }
+
     override fun onResume() {
         super.onResume()
         vm.onResume()
@@ -65,7 +102,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) vm.onHome()
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            vm.onHome(alreadyShowing = hasWindowFocus() && intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0)
+        }
     }
 
     private fun handle(effect: Effect) {
@@ -100,6 +139,18 @@ class MainActivity : ComponentActivity() {
             Effect.ExpandNotifications -> if (!expandNotifications()) LockService.openShade()
             Effect.LockScreen -> if (!LockService.lock()) vm.onLockFailed()
             Effect.OpenAccessibilitySettings -> start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            is Effect.AskForWidget -> try {
+                askWidget.launch(vm.widgetHost.askIntent(effect.id, effect.choice))
+            } catch (e: ActivityNotFoundException) {
+                vm.onWidgetAnswer(allowed = false)
+            }
+            is Effect.SetUpWidget -> try {
+                vm.widgetHost.openSetup(this, effect.id, WIDGET_SETUP)
+            } catch (e: ActivityNotFoundException) {
+                vm.onWidgetSetUp(done = false)
+            } catch (e: SecurityException) {
+                vm.onWidgetSetUp(done = false)
+            }
             is Effect.OpenQuest -> start(
                 if (effect.eventId != null) {
                     Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, effect.eventId))
@@ -174,4 +225,5 @@ class MainActivity : ComponentActivity() {
         false
     }
 
+    private companion object { const val WIDGET_SETUP = 16 }
 }

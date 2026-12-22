@@ -1,8 +1,16 @@
 package com.pocketquest.launcher
 
 import android.app.Application
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.os.Bundle
 import android.os.Looper
+import android.os.UserHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -13,6 +21,7 @@ import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Skills
@@ -20,6 +29,7 @@ import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.WidgetChoice
 import com.pocketquest.launcher.model.WindowPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,12 +45,44 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAppWidgetHost
+import org.robolectric.shadows.ShadowAppWidgetManager
 import org.robolectric.shadows.ShadowLauncherApps
+
+/** Robolectric's widget manager lacks the per-profile call that ties an id to a widget. */
+@Implements(AppWidgetManager::class)
+class ProfileWidgetManager : ShadowAppWidgetManager() {
+    @Implementation
+    @Suppress("unused", "UNUSED_PARAMETER")
+    fun bindAppWidgetIdIfAllowed(id: Int, profile: UserHandle, provider: ComponentName, options: Bundle?): Boolean =
+        bindAppWidgetIdIfAllowed(id, provider, options)
+}
+
+/** Keeps the phone's widget ids in one place, as Android does; Robolectric doesn't track them. */
+@Implements(AppWidgetHost::class)
+class PhoneWidgetHost : ShadowAppWidgetHost() {
+    @Implementation
+    public override fun allocateAppWidgetId(): Int = (++last).also { ids += it }
+
+    @Implementation
+    fun deleteAppWidgetId(id: Int) { ids -= id }
+
+    @Implementation
+    @Suppress("unused")
+    fun getAppWidgetIds(): IntArray = ids.toIntArray()
+
+    companion object {
+        private var last = 0
+        val ids = mutableSetOf<Int>()
+    }
+}
 
 /** Drives the real ViewModel (real DataStore, Robolectric's Android services). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], shadows = [ProfileWidgetManager::class, PhoneWidgetHost::class])
 class LauncherViewModelTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -49,8 +91,9 @@ class LauncherViewModelTest {
     private val owner = ViewModelStore()
     private var made = 0
 
+    // Not the factory's getInstance(): that keeps the first test's application for all later ones.
     private fun newVm(): LauncherViewModel =
-        ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory.getInstance(app))["vm${made++}", LauncherViewModel::class.java]
+        ViewModelProvider(owner, ViewModelProvider.AndroidViewModelFactory(app))["vm${made++}", LauncherViewModel::class.java]
 
     /** Runs the main looper until [check] holds, letting DataStore's background work land. */
     private fun LauncherViewModel.waitFor(what: String, check: (UiState) -> Boolean): UiState {
@@ -70,6 +113,14 @@ class LauncherViewModelTest {
      */
     @After fun tearDown() {
         scope.cancel()
+        PhoneWidgetHost.ids.clear()
+        finishSaves()
+        // Stop this test's ViewModels so they don't keep working during later tests.
+        owner.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun finishSaves() {
         // DataStore saves in order, so once this background save lands, every earlier one has.
         val last = CoroutineScope(Dispatchers.IO).launch { SettingsStore(app).update { it } }
         val deadline = System.nanoTime() + 10_000_000_000L
@@ -78,9 +129,6 @@ class LauncherViewModelTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }
-        // Stop this test's ViewModels so they don't keep working during later tests.
-        owner.clear()
-        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test fun `starts loaded, greets the player and asks before using sensors`() {
@@ -326,5 +374,143 @@ class LauncherViewModelTest {
         vm.onEvent(UiEvent.DoubleTapHome)
         vm.waitFor("lock") { effects.isNotEmpty() }
         assertEquals(listOf<Effect>(Effect.LockScreen), effects)
+    }
+
+    // ---- PORTAL ----
+
+    /** Installs a widget on Robolectric's phone; [allowed] skips Android's prompt. */
+    private fun offerWidget(allowed: Boolean, setup: Boolean = false): ShadowAppWidgetManager {
+        val shadow: ShadowAppWidgetManager = Shadow.extract(AppWidgetManager.getInstance(app))
+        shadow.setAllowedToBindAppWidgets(allowed)
+        val info = AppWidgetProviderInfo().apply {
+            provider = ComponentName("com.example.weather", "com.example.weather.Widget")
+            // Where a real phone keeps the widget's name; hidden from apps.
+            val receiver = ActivityInfo().apply { nonLocalizedLabel = "Forecast"; applicationInfo = ApplicationInfo() }
+            AppWidgetProviderInfo::class.java.getField("providerInfo").set(this, receiver)
+            minWidth = 250
+            minHeight = 110
+            widgetCategory = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+            if (setup) configure = ComponentName("com.example.weather", "com.example.weather.Setup")
+        }
+        shadow.addInstalledProvidersForProfile(android.os.Process.myUserHandle(), info)
+        shadow.addInstalledProvider(info)
+        return shadow
+    }
+
+    private fun LauncherViewModel.pickFirst(): WidgetChoice {
+        onEvent(UiEvent.OpenPortal)
+        onEvent(UiEvent.PickWidget)
+        return waitFor("choices") { !it.widgetChoices.isNullOrEmpty() }.widgetChoices!!.first()
+    }
+
+    @Test fun `PORTAL opens over any menu, and Back leaves it one layer at a time`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.STATUS))
+        vm.onEvent(UiEvent.OpenPortal)
+        assertTrue(vm.state.value.portalOpen)
+        assertNull(vm.state.value.menu)
+        vm.onEvent(UiEvent.PickWidget)
+        assertTrue(vm.state.value.pickingWidget)
+        vm.onEvent(UiEvent.Back)
+        assertFalse(vm.state.value.pickingWidget)
+        assertTrue(vm.state.value.portalOpen)
+        vm.onEvent(UiEvent.Back)
+        assertFalse(vm.state.value.portalOpen)
+        assertFalse(vm.state.value.portalInstant)
+        assertTrue(vm.state.value.message.contains("hero"))
+    }
+
+    @Test fun `Home leaves PORTAL, at once when coming back from another app`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenPortal)
+        vm.onHome(alreadyShowing = true)
+        assertFalse(vm.state.value.portalOpen)
+        assertFalse(vm.state.value.portalInstant)
+        vm.onEvent(UiEvent.OpenPortal)
+        vm.onHome(alreadyShowing = false)
+        assertFalse(vm.state.value.portalOpen)
+        assertTrue(vm.state.value.portalInstant)
+    }
+
+    @Test fun `an allowed widget is placed, resized, removed and saved`() {
+        offerWidget(allowed = true)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val choice = vm.pickFirst()
+        assertEquals("Forecast", choice.label)
+        assertEquals(4 to 2, choice.spanX to choice.spanY)
+        vm.onEvent(UiEvent.AddWidget(choice))
+        val placed = vm.state.value.widgets.single()
+        assertFalse(vm.state.value.pickingWidget)
+        vm.onEvent(UiEvent.ResizeWidget(placed.id, 9, 3))
+        assertEquals(placed.copy(spanX = 4, spanY = 3), vm.state.value.widgets.single())
+
+        finishSaves() // a restart looks at the saved widgets just once
+        val again = newVm()
+        again.waitFor("saved widget") { it.widgets == listOf(placed.copy(spanX = 4, spanY = 3)) }
+        again.onEvent(UiEvent.HoldWidget(placed.id))
+        again.onEvent(UiEvent.RemoveWidget(placed.id))
+        assertTrue(again.state.value.widgets.isEmpty())
+        assertNull(again.state.value.heldWidget)
+        assertFalse(placed.id in again.widgetHost.ids())
+    }
+
+    @Test fun `Android's prompt decides whether a widget is placed`() {
+        offerWidget(allowed = false)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        val choice = vm.pickFirst()
+
+        vm.onEvent(UiEvent.AddWidget(choice))
+        vm.waitFor("prompt") { effects.size == 1 }
+        assertTrue(vm.state.value.widgets.isEmpty())
+        vm.onWidgetAnswer(allowed = false)
+        assertTrue(vm.state.value.widgets.isEmpty())
+        assertTrue(vm.widgetHost.ids().isEmpty())
+
+        vm.onEvent(UiEvent.AddWidget(choice))
+        vm.waitFor("prompt") { effects.size == 2 }
+        vm.onWidgetAnswer(allowed = true)
+        assertEquals((effects[1] as Effect.AskForWidget).id, vm.state.value.widgets.single().id)
+    }
+
+    @Test fun `leaving a new widget's setup unfinished takes the widget away`() {
+        offerWidget(allowed = true, setup = true)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        val choice = vm.pickFirst()
+
+        vm.onEvent(UiEvent.AddWidget(choice))
+        val id = vm.state.value.widgets.single().id
+        vm.waitFor("setup") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.SetUpWidget(id)), effects)
+        vm.onWidgetSetUp(done = false)
+        assertTrue(vm.state.value.widgets.isEmpty())
+
+        vm.onEvent(UiEvent.AddWidget(choice))
+        vm.onWidgetSetUp(done = true)
+        // Opening the settings of a widget that is already set up, and backing out, keeps it.
+        vm.onEvent(UiEvent.OpenWidgetSettings(vm.state.value.widgets.single().id))
+        vm.onWidgetSetUp(done = false)
+        assertEquals(1, vm.state.value.widgets.size)
+    }
+
+    @Test fun `widgets that only one side knows are cleaned up at the start`() {
+        // Saved on another phone, so Android has never heard of it.
+        scope.launch { SettingsStore(app).saveWidgets(listOf(PlacedWidget(9_999, "com.example.old/.W", "Old", 2, 2))) }
+        val vm = newVm()
+        // And one Android made that was never saved.
+        val orphan = vm.widgetHost.allocate()
+        assertTrue(orphan in vm.widgetHost.ids())
+        finishSaves()
+        val s = newVm().waitFor("loading") { !it.loading }
+        assertTrue(s.widgets.toString(), s.widgets.isEmpty())
+        assertFalse(orphan in vm.widgetHost.ids())
     }
 }
