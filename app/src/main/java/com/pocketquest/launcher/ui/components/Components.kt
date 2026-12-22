@@ -15,7 +15,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +51,8 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
+import com.pocketquest.launcher.model.Bard
+import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprite
 import com.pocketquest.launcher.pixel.Sprites
@@ -223,6 +230,50 @@ private fun IconImage(bitmap: ImageBitmap?, placeholder: Sprite, pixel: Boolean,
             modifier = modifier.size(size),
             filterQuality = if (pixel) FilterQuality.None else FilterQuality.Medium,
         )
+    }
+}
+
+/**
+ * BARD's song with its buttons, for a window on the home screen and a panel in STATUS.
+ * [small] trims the buttons for the last bit of room on short screens.
+ */
+@Composable
+fun BardRow(song: Bard, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier
+                .weight(1f)
+                .retroClick("Open the player") { onEvent(UiEvent.TapBard) }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "${if (song.playing) "Now playing" else "Paused"}: ${song.title}" + if (song.artist.isEmpty()) "" else " by ${song.artist}"
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SpriteImage(Sprites.lute, Modifier.size(32.dp).alpha(if (song.playing) 1f else 0.5f))
+            Column {
+                Txt(song.title, Retro.body(if (small) 19.sp else 21.sp), maxLines = 1)
+                if (song.artist.isNotEmpty()) Txt(song.artist, Retro.body(if (small) 16.sp else 18.sp, Retro.Mist), maxLines = 1)
+            }
+        }
+        BardButton(Sprites.previous, "Previous song", small) { onEvent(UiEvent.BardPrevious) }
+        BardButton(if (song.playing) Sprites.pause else Sprites.play, if (song.playing) "Pause" else "Play", small) { onEvent(UiEvent.BardPlayPause) }
+        BardButton(Sprites.next, "Next song", small) { onEvent(UiEvent.BardNext) }
+    }
+}
+
+@Composable
+private fun BardButton(sprite: Sprite, description: String, small: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp, if (small) 36.dp else 44.dp)
+            .background(Retro.Ink, RoundedCornerShape(4.dp))
+            .border(2.dp, Retro.Slate, RoundedCornerShape(4.dp))
+            .retroClick(description, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        SpriteImage(sprite, Modifier.size(14.dp, 16.dp))
     }
 }
 

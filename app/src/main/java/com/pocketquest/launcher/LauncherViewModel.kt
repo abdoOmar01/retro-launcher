@@ -14,6 +14,7 @@ import com.pocketquest.launcher.audio.ChipSynth
 import com.pocketquest.launcher.audio.Sfx
 import com.pocketquest.launcher.data.AppRepository
 import com.pocketquest.launcher.data.SettingsStore
+import com.pocketquest.launcher.hud.BardSource
 import com.pocketquest.launcher.hud.GoldCounter
 import com.pocketquest.launcher.hud.GoldListenerService
 import com.pocketquest.launcher.hud.LockService
@@ -76,6 +77,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val store = SettingsStore(application)
     private val synth = ChipSynth()
     private val torch = Torch(application)
+    private val bard = BardSource(application)
     private val vibrator: Vibrator? = application.getSystemService(Vibrator::class.java)
 
     private val _state = MutableStateFlow(UiState(systemReducedMotion = systemReducedMotion(application)))
@@ -103,6 +105,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var widgetsChecked = false
     private var stepsJob: Job? = null
     private var skillsJob: Job? = null
+    private var bardJob: Job? = null
 
     init {
         val installed = apps.changes().map { apps.load() }.flowOn(Dispatchers.IO)
@@ -129,6 +132,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         widgets = firstWidgets ?: s.widgets,
                     )
                 }
+                refreshBard()
                 if (showingGreeting) say(greeting(), greeting = true)
                 if (_state.value.menu == Menu.MAGIC && _state.value.party.map { it.key } != partyBefore) refreshSkills()
             }
@@ -163,6 +167,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // Back from Android's home-app picker or an app update: the skills may have changed.
         if (_state.value.menu == Menu.MAGIC) refreshSkills()
         viewModelScope.launch { refreshQuest() }
+        refreshBard()
         if (notificationAccessEnabled(context)) {
             if (GoldCounter.count.value == null) {
                 NotificationListenerService.requestRebind(ComponentName(context, GoldListenerService::class.java))
@@ -260,6 +265,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             is UiEvent.SetDoubleTapLock -> setDoubleTapLock(event.on)
             UiEvent.DoubleTapHome -> doubleTapHome()
+            is UiEvent.SetBard -> {
+                changeSettings(if (event.on) "A bard sings of what is playing." else "The bard takes a rest.") { it.copy(bard = event.on) }
+                refreshBard()
+            }
+            UiEvent.TapBard -> tapBard()
+            // No blips over the music: these only buzz.
+            UiEvent.BardPlayPause -> _state.value.hud.bard?.let { song ->
+                if (_state.value.settings.haptics) buzz()
+                bard.playOrPause(play = !song.playing)
+            }
+            UiEvent.BardNext -> {
+                if (_state.value.settings.haptics) buzz()
+                bard.next()
+            }
+            UiEvent.BardPrevious -> {
+                if (_state.value.settings.haptics) buzz()
+                bard.previous()
+            }
             is UiEvent.SetRotate -> changeSettings(
                 if (event.on) "The screen now turns with your phone." else "The screen now stays upright.",
             ) { it.copy(rotate = event.on) }
@@ -516,16 +539,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun tapGold() {
         val gold = _state.value.hud.gold
         sfx(Sfx.SELECT)
-        if (gold == null) {
-            if (goldGuideShowing) {
-                // Second tap on GOLD: the player already knows the drill.
-                openNotificationAccess()
-            } else {
-                sayPages(goldGuidePages(), then = ::openNotificationAccess)
-                goldGuideShowing = true
-            }
+        if (gold == null) guideToNotificationAccess() else say(goldLine(gold))
+    }
+
+    private fun guideToNotificationAccess() {
+        if (goldGuideShowing) {
+            // A second tap: the player already knows the drill.
+            openNotificationAccess()
         } else {
-            say(goldLine(gold))
+            sayPages(goldGuidePages(), then = ::openNotificationAccess)
+            goldGuideShowing = true
+        }
+    }
+
+    private fun tapBard() {
+        val song = _state.value.hud.bard
+        if (song == null) {
+            sfx(Sfx.SELECT)
+            if (notificationAccessEnabled(context)) say("The bard is silent. Play a song in any music app.") else guideToNotificationAccess()
+            return
+        }
+        val player = _state.value.apps.firstOrNull { it.packageName == song.packageName }
+        if (player != null) launch(player) else onNothingToHandle()
+    }
+
+    /** Listens for songs while it may and should. */
+    private fun refreshBard() {
+        if (_state.value.settings.bard && notificationAccessEnabled(context)) {
+            if (bardJob?.isActive == true) return
+            bardJob = viewModelScope.launch { bard.songs().collect { song -> _state.update { it.copy(hud = it.hud.copy(bard = song)) } } }
+        } else {
+            bardJob?.cancel()
+            bardJob = null
+            _state.update { it.copy(hud = it.hud.copy(bard = null)) }
         }
     }
 
@@ -814,8 +860,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     /** Kept to about 70 characters a page so each fits the dialogue box on small screens. */
     private fun goldGuidePages(): List<String> = buildList {
-        add("Turn on notification access so GOLD can count them.")
-        add("Only the count is used. Nothing is read or kept.")
+        add("Notification access lets GOLD count and BARD hear songs.")
+        add("Only counts and the song title are used. None is kept.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Android 13+ locks notification access for apps installed from a downloaded file.
             add("Switch greyed out? Android locks it for apps from a file.")

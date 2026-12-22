@@ -79,6 +79,7 @@ import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
+import com.pocketquest.launcher.ui.components.BardRow
 import com.pocketquest.launcher.ui.components.PixelHand
 import com.pocketquest.launcher.ui.components.RetroButton
 import com.pocketquest.launcher.ui.components.SkillIcon
@@ -502,6 +503,22 @@ private fun ColumnScope.StatusMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             onEvent(UiEvent.TapGold)
         }
     }
+    if (state.settings.bard) {
+        val song = hud.bard
+        if (song != null) {
+            BardRow(song, onEvent, Modifier.inset().padding(8.dp))
+        } else {
+            val hint = if (hud.gold == null) "Tap to hear what is playing" else "No song is playing"
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).inset().retroClick("BARD: $hint") { onEvent(UiEvent.TapBard) }.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Txt("BARD", Retro.label(9.sp, Retro.Gold))
+                Txt(hint, Retro.body(18.sp, Retro.Mist), maxLines = 1)
+            }
+        }
+    }
     if (hud.quest == QuestState.NeedsPermission) {
         RetroButton("SHOW CALENDAR QUESTS", Modifier.fillMaxWidth()) { onEvent(UiEvent.TapQuest) }
     }
@@ -561,6 +578,7 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         ToggleRow("DOUBLE TAP", "Double tap the sky", listOf("LOCK" to s.doubleTapLock, "OFF" to !s.doubleTapLock)) {
             onEvent(UiEvent.SetDoubleTapLock(it == 0))
         }
+        ToggleRow("BARD", "The song that is playing", listOf("ON" to s.bard, "OFF" to !s.bard)) { onEvent(UiEvent.SetBard(it == 0)) }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
         StepperRow(
             label = "STEP GOAL",

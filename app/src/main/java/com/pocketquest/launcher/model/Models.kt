@@ -114,6 +114,8 @@ data class Settings(
     val partySize: Int = 4,
     /** A double tap on the home screen's sky locks the phone (needs the lock service). */
     val doubleTapLock: Boolean = false,
+    /** Show the song that is playing. */
+    val bard: Boolean = true,
 ) {
     companion object {
         val PARTY_SIZES = listOf(4, 6, 8)
@@ -143,6 +145,9 @@ sealed interface QuestState {
     data object NeedsPermission : QuestState
 }
 
+/** The song that is playing, or on pause, and the app that plays it. */
+data class Bard(val title: String, val artist: String, val playing: Boolean, val packageName: String)
+
 data class Hud(
     val batteryPercent: Int? = null,
     val charging: Boolean = false,
@@ -152,6 +157,8 @@ data class Hud(
     /** Unread notifications per app ("package#userSerial"). */
     val goldByApp: Map<String, Int> = emptyMap(),
     val quest: QuestState = QuestState.NeedsPermission,
+    /** Null while no player is active, notification access is off, or CONFIG > BARD is. */
+    val bard: Bard? = null,
 ) {
     /** Unread notifications from [app]'s package in its profile. */
     fun goldFor(app: AppEntry): Int = goldByApp["${app.packageName}#${app.userSerial}"] ?: 0
@@ -245,6 +252,13 @@ sealed interface UiEvent {
     data class SetRotate(val on: Boolean) : UiEvent
     data class SetPartySize(val size: Int) : UiEvent
     data class SetDoubleTapLock(val on: Boolean) : UiEvent
+    data class SetBard(val on: Boolean) : UiEvent
+
+    /** The song: opens its player, or explains notification access when that is off. */
+    data object TapBard : UiEvent
+    data object BardPlayPause : UiEvent
+    data object BardNext : UiEvent
+    data object BardPrevious : UiEvent
 
     /** A double tap on the home screen, away from any window. */
     data object DoubleTapHome : UiEvent

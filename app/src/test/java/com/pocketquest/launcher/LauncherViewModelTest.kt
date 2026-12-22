@@ -8,6 +8,11 @@ import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Looper
 import android.os.UserHandle
@@ -17,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pocketquest.launcher.data.SettingsStore
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
+import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
@@ -51,6 +57,8 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowAppWidgetHost
 import org.robolectric.shadows.ShadowAppWidgetManager
 import org.robolectric.shadows.ShadowLauncherApps
+import org.robolectric.shadows.ShadowMediaController
+import org.robolectric.shadows.ShadowMediaSessionManager
 
 /** Robolectric's widget manager lacks the per-profile call that ties an id to a widget. */
 @Implements(AppWidgetManager::class)
@@ -512,5 +520,57 @@ class LauncherViewModelTest {
         val s = newVm().waitFor("loading") { !it.loading }
         assertTrue(s.widgets.toString(), s.widgets.isEmpty())
         assertFalse(orphan in vm.widgetHost.ids())
+    }
+
+    // ---- BARD ----
+
+    @Test fun `BARD asks for notification access before it can hear anything`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.TapBard)
+        assertTrue(vm.state.value.dialogueContinues)
+        assertTrue(vm.state.value.message, vm.state.value.message.contains("BARD"))
+        assertNull(vm.state.value.hud.bard)
+    }
+
+    @Test fun `BARD sings what plays, and rests when turned off`() {
+        android.provider.Settings.Secure.putString(
+            app.contentResolver, "enabled_notification_listeners",
+            ComponentName(app, com.pocketquest.launcher.hud.GoldListenerService::class.java).flattenToString(),
+        )
+        val paused = player("com.example.podcast", "Episode 12", PlaybackState.STATE_PAUSED)
+        val playing = player("com.example.music", "Night Drive", PlaybackState.STATE_PLAYING)
+        val stopped = player("com.example.video", "Old film", PlaybackState.STATE_STOPPED)
+        val sessions: ShadowMediaSessionManager = Shadow.extract(app.getSystemService(MediaSessionManager::class.java))
+        listOf(stopped, paused, playing).forEach(sessions::addController)
+
+        val vm = newVm()
+        val song = vm.waitFor("a song") { it.hud.bard != null }.hud.bard
+        assertEquals(Bard("Night Drive", "Someone", true, "com.example.music"), song)
+
+        // With the music paused too, the first session Android lists comes first.
+        val shadow: ShadowMediaController = Shadow.extract(playing)
+        shadow.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PAUSED, 0, 1f).build())
+        shadow.executeOnPlaybackStateChanged(playing.playbackState!!)
+        vm.waitFor("the podcast") { it.hud.bard?.title == "Episode 12" }
+
+        vm.onEvent(UiEvent.SetBard(false))
+        assertNull(vm.state.value.hud.bard)
+        vm.onEvent(UiEvent.SetBard(true))
+        vm.waitFor("the song again") { it.hud.bard != null }
+    }
+
+    private fun player(packageName: String, title: String, state: Int): MediaController {
+        val controller = MediaController(app, MediaSession(app, packageName).sessionToken)
+        val shadow: ShadowMediaController = Shadow.extract(controller)
+        shadow.setPackageName(packageName)
+        shadow.setPlaybackState(PlaybackState.Builder().setState(state, 0, 1f).build())
+        shadow.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Someone")
+                .build(),
+        )
+        return controller
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Sky
@@ -61,6 +62,7 @@ import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
+import com.pocketquest.launcher.ui.components.BardRow
 import com.pocketquest.launcher.ui.components.CrtOverlay
 import com.pocketquest.launcher.ui.components.LaunchOverlay
 import com.pocketquest.launcher.ui.components.LocalReduceMotion
@@ -113,7 +115,8 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Phones on their side, and wide windows: three columns instead of a stack.
         val landscape = maxWidth > maxHeight
-        val m = Metrics(compact = maxHeight < 780.dp)
+        // A song needs room of its own, which medium screens only have with the smaller sizes.
+        val m = Metrics(compact = maxHeight < if (state.hud.bard != null) 860.dp else 780.dp)
         val swipe = with(LocalDensity.current) { 90.dp.toPx() }
         val menuOpen = state.menu != null
         // In portrait a menu is drawn over the home screen, which TalkBack must then skip.
@@ -204,8 +207,17 @@ private fun ColumnScope.PortraitHome(state: UiState, onEvent: (UiEvent) -> Unit,
     HudWindow(state, onEvent)
     Spacer(Modifier.height(10.dp))
     QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val song = state.hud.bard
+        val room = maxHeight
+        if (song != null && room >= BardSmall) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BardWindow(song, palette, small = room < BardFull, onEvent)
+                if (room >= BardFull + 60.dp) SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+            }
+        } else {
+            SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+        }
     }
     DialogueBox(
         message = state.message,
@@ -260,6 +272,12 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
                     TimeWindow(palette, Modifier) { onEvent(UiEvent.TapTime) }
                     HudWindow(state, onEvent)
                     QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
+                    state.hud.bard?.let { song ->
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            // Phones too short for it still have the song in STATUS.
+                            if (maxHeight >= BardSmall) BardWindow(song, palette, small = maxHeight < BardFull, onEvent)
+                        }
+                    }
                 }
             }
         }
@@ -622,6 +640,16 @@ private fun QuestWindow(quest: QuestState, palette: WindowPalette, onTap: () -> 
         }
         if (time.isNotEmpty()) Txt(time.uppercase(), Retro.label(11.sp), maxLines = 1)
     }
+}
+
+/** Heights of the BARD window with full-size and with small buttons. */
+private val BardFull = 64.dp
+private val BardSmall = 50.dp
+
+/** The song that is playing, while there is one. */
+@Composable
+private fun BardWindow(song: Bard, palette: WindowPalette, small: Boolean, onEvent: (UiEvent) -> Unit) {
+    BardRow(song, onEvent, Modifier.retroWindow(palette).padding(horizontal = 6.dp, vertical = if (small) 0.dp else 4.dp), small)
 }
 
 @Composable

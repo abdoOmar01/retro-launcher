@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
+import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.QuestState
@@ -453,6 +454,59 @@ class ScreensTest {
         show(base)
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.3f) }
         assertTrue(events.toString(), UiEvent.OpenMenu(Menu.ITEMS) in events)
+    }
+
+    // ---- BARD: the song that is playing ----
+
+    private val song = Bard("Night Drive", "The Synth Knights", playing = true, packageName = "com.example.music")
+    private val singing = base.copy(hud = base.hud.copy(bard = song))
+
+    @Test fun bardOnTheHomeScreen() {
+        show(singing)
+        rule.onNodeWithText("SWIPE UP · ITEMS").assertIsDisplayed() // there is room for both
+        rule.onNodeWithContentDescription("Now playing: Night Drive by The Synth Knights").performClick()
+        rule.onNodeWithContentDescription("Previous song").performClick()
+        rule.onNodeWithContentDescription("Pause").performClick()
+        rule.onNodeWithContentDescription("Next song").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapBard, UiEvent.BardPrevious, UiEvent.BardPlayPause, UiEvent.BardNext), events)
+        snap("40-bard")
+    }
+
+    @Test fun bardTakesTheHintsPlaceOnShorterScreens() {
+        // A common small phone, less its status and navigation bars.
+        RuntimeEnvironment.setQualifiers("w360dp-h720dp-xhdpi")
+        show(singing)
+        rule.onNodeWithText("Night Drive").assertIsDisplayed()
+        rule.onNodeWithText("SWIPE UP · ITEMS").assertDoesNotExist()
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        snap("41-bard-short")
+    }
+
+    @Test fun bardWithTheLargestTextOnAShortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(singing)
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        snap("42-bard-short-large-text")
+    }
+
+    @Test fun bardLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(singing.copy(hud = singing.hud.copy(bard = song.copy(playing = false))))
+        rule.onNodeWithContentDescription("Play").assertIsDisplayed()
+        snap("43-bard-landscape")
+    }
+
+    @Test fun bardInStatus() {
+        show(singing.copy(menu = Menu.STATUS))
+        rule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        snap("44-status-bard")
+    }
+
+    @Test fun silentBardInStatus() {
+        show(base.copy(menu = Menu.STATUS, hud = base.hud.copy(gold = null)))
+        rule.onNodeWithText("Tap to hear what is playing").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapBard), events)
     }
 
     @Test fun portalOpensByCommandAndBySwipingLeft() {
