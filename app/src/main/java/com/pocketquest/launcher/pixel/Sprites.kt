@@ -88,6 +88,14 @@ object Sprites {
         "...kaaaaaaaak", "....kkkkkkkk",
     )
 
+    /** A sealed letter: stands in for a sender that has no icon in ITEMS. */
+    val letter = sprite16(
+        mapOf('p' to 0xFFF8F0D0, 's' to 0xFFC8A060, 'r' to 0xFFE04040),
+        "", "", "kkkkkkkkkkkkkkkk", "ksppppppppppppsk", "kpsppppppppppspk",
+        "kppsppppppppsppk", "kpppsppppppspppk", "kppppsprrpsppppk", "kpppppsrrspppppk", "kppppsprrpsppppk",
+        "kpppsppppppspppk", "kppsppppppppsppk", "kpsppppppppppspk", "kkkkkkkkkkkkkkkk",
+    )
+
     /** A rolled scroll: stands in for a skill (app shortcut) whose icon hasn't loaded. */
     val scroll = sprite16(
         mapOf('p' to 0xFFF0D8A0, 's' to 0xFFC8A060, 'r' to 0xFFE04040),

@@ -39,7 +39,13 @@ sealed interface Skills {
     data class Known(val byApp: Map<String, List<AppShortcut>>) : Skills
 }
 
-enum class Menu { ITEMS, MAGIC, EQUIP, STATUS, CONFIG }
+/** The big windows. [command] ones have a row in the home screen's command window. */
+enum class Menu(val command: Boolean = true) {
+    ITEMS, MAGIC, EQUIP, STATUS, CONFIG,
+
+    /** The notifications: opened by a swipe down or by GOLD. */
+    LETTERS(command = false),
+}
 
 /** Window colors. Values are ARGB. */
 enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
@@ -116,6 +122,8 @@ data class Settings(
     val doubleTapLock: Boolean = false,
     /** Show the song that is playing. */
     val bard: Boolean = true,
+    /** A swipe down opens LETTERS; off, it pulls down Android's own shade. */
+    val letters: Boolean = true,
 ) {
     companion object {
         val PARTY_SIZES = listOf(4, 6, 8)
@@ -196,6 +204,11 @@ data class UiState(
     val choosingPouch: Boolean = false,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
+    /** The notifications, while LETTERS is open; null until they are read, and whenever it is closed. */
+    val letters: List<Letter>? = null,
+    /** The letter that is unfolded, by key. */
+    val letterCursor: String? = null,
+    val reply: Reply? = null,
     val skills: Skills = Skills.Loading,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
@@ -237,10 +250,18 @@ data class UiState(
             return bagApps.filter { it.key in pouch.keys }
         }
 
+    /** The app that sent [letter], if it is one of those in ITEMS. */
+    fun appOf(letter: Letter): AppEntry? = apps.firstOrNull { it.packageName == letter.packageName && it.userSerial == letter.userSerial }
+
+    /** What LETTERS lists: not the player BARD already shows, with buttons of its own. */
+    val shownLetters: List<Letter>?
+        get() = letters?.filterNot { it.media && it.packageName == hud.bard?.packageName }
+
     /** This state with every 16-bit window closed. */
     fun home() = copy(
         menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false,
         openPouch = null, editingPouch = false, choosingPouch = false,
+        letters = null, letterCursor = null, reply = null,
     )
 }
 
@@ -301,8 +322,21 @@ sealed interface UiEvent {
     data object TapTime : UiEvent
     data object TapHp : UiEvent
 
-    /** A swipe down on the home screen: pull down Android's notification shade. */
+    /** A swipe down on the home screen: LETTERS, or Android's notification shade. */
     data object SwipeDown : UiEvent
+    data class SetLetters(val on: Boolean) : UiEvent
+
+    /** Android's own shade, from the button in LETTERS. */
+    data object OpenShade : UiEvent
+    data class TapLetter(val key: String) : UiEvent
+    data class HoldLetter(val key: String) : UiEvent
+    data class OpenLetter(val key: String) : UiEvent
+    data class PressLetterAction(val key: String, val action: LetterAction) : UiEvent
+    data class DismissLetter(val key: String) : UiEvent
+    data object DismissAllLetters : UiEvent
+    data class StartReply(val key: String) : UiEvent
+    data class EditReply(val text: String) : UiEvent
+    data object SendReply : UiEvent
     data object SetAsHome : UiEvent
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
@@ -337,6 +371,9 @@ sealed interface Effect {
     data object OpenClock : Effect
     data object OpenBattery : Effect
     data object ExpandNotifications : Effect
+    data class OpenLetter(val key: String) : Effect
+    data class PressLetterAction(val key: String, val action: LetterAction) : Effect
+    data class SendReply(val key: String, val text: String) : Effect
     data object LockScreen : Effect
     data object OpenAccessibilitySettings : Effect
 

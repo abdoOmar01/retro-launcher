@@ -27,10 +27,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import com.pocketquest.launcher.model.Bard
+import com.pocketquest.launcher.model.Letter
+import com.pocketquest.launcher.model.LetterAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Reply
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.StepsState
@@ -576,6 +579,95 @@ class ScreensTest {
         show(base.copy(menu = Menu.STATUS, hud = base.hud.copy(gold = null)))
         rule.onNodeWithText("Tap to hear what is playing").performClick()
         assertEquals(listOf<UiEvent>(UiEvent.TapBard), events)
+    }
+
+    private fun letter(key: String, app: String, title: String, text: String, minutes: Int) =
+        Letter(key, "com.example.$app", 0, app, title, text, System.currentTimeMillis() - minutes * 60_000L - 5_000)
+
+    private val mail = listOf(
+        letter("chat", "messages", "Ana", "Are we still on for lunch?\nThe place by the river has a table at one.", 4)
+            .copy(preview = "The place by the river has a table at one.", canReply = true, actions = listOf(LetterAction(1, "Mark as read"))),
+        letter("mail", "mail", "Your parcel is on its way", "It arrives tomorrow between 9 and 12. Someone has to be home to sign for it.", 38)
+            .copy(actions = listOf(LetterAction(0, "Archive"), LetterAction(1, "Delete"))),
+        letter("system", "system", "Software update ready", "Restart to finish installing.", 60 * 5).copy(appName = "System"),
+        letter("route", "maps", "Turn left in 200 m", "Harbour Street", 12).copy(ongoing = true),
+        letter("download", "files", "map-of-the-realm.pdf", "Downloading", 1).copy(ongoing = true, progress = 0.6f, canOpen = false),
+    )
+    private val letters = base.copy(menu = Menu.LETTERS, letters = mail, message = "3 letters await you. Tap to unfold, again to open.")
+
+    @Test fun letters() {
+        show(letters)
+        rule.onNodeWithText("SYSTEM").assertIsDisplayed()
+        rule.onNodeWithText("ONGOING").assertIsDisplayed()
+        rule.onNodeWithText("Your parcel is on its way").performClick()
+        rule.onNodeWithText("DISMISS ALL").performClick()
+        rule.onNodeWithText("ANDROID").performClick()
+        assertEquals(listOf(UiEvent.TapLetter("mail"), UiEvent.DismissAllLetters, UiEvent.OpenShade), events)
+        snap("60-letters")
+    }
+
+    @Test fun lettersUnfolded() {
+        show(letters.copy(letterCursor = "chat", message = "A letter from MESSAGES. Tap again to open it."))
+        rule.onNodeWithText("OPEN").performClick()
+        rule.onNodeWithText("REPLY").performClick()
+        rule.onNodeWithText("MARK AS READ").performClick()
+        rule.onNodeWithText("DISMISS").performClick()
+        assertEquals(
+            listOf(
+                UiEvent.OpenLetter("chat"), UiEvent.StartReply("chat"),
+                UiEvent.PressLetterAction("chat", LetterAction(1, "Mark as read")), UiEvent.DismissLetter("chat"),
+            ),
+            events,
+        )
+        snap("61-letters-unfolded")
+    }
+
+    @Test fun lettersAreDismissedBySwipingFarSideways() {
+        show(letters)
+        rule.onNodeWithText("Ana").performTouchInput { swipe(center, center.copy(x = center.x + 60f)) } // not far enough
+        rule.onNodeWithText("Ana").performTouchInput { swipe(center, center.copy(x = center.x + 500f)) }
+        rule.onNodeWithText("Turn left in 200 m").performTouchInput { swipe(center, center.copy(x = center.x + 500f)) } // ongoing
+        assertEquals(listOf<UiEvent>(UiEvent.DismissLetter("chat")), events)
+    }
+
+    @Test fun letterReply() {
+        show(letters.copy(letterCursor = "chat", reply = Reply("chat"), message = "What will you answer?"))
+        rule.onNodeWithContentDescription("Reply").performTextReplacement("See you at one!")
+        rule.onNodeWithContentDescription("Reply").performImeAction()
+        rule.onNodeWithText("SEND").performClick()
+        assertEquals(listOf(UiEvent.EditReply("See you at one!"), UiEvent.SendReply, UiEvent.SendReply), events)
+        snap("62-letters-reply")
+    }
+
+    @Test fun lettersEmptyWithASong() {
+        show(letters.copy(letters = emptyList(), hud = singing.hud.copy(gold = 0), message = "No letters await. A quiet day."))
+        rule.onNodeWithText("The mailbox is empty.").assertIsDisplayed()
+        rule.onNodeWithText("Night Drive").assertIsDisplayed()
+        rule.onNodeWithText("DISMISS ALL").performClick() // nothing to dismiss
+        assertEquals(emptyList<UiEvent>(), events)
+        snap("63-letters-empty")
+    }
+
+    @Test fun lettersLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(letters.copy(letterCursor = "mail"))
+        rule.onNodeWithText("DISMISS ALL").assertIsDisplayed()
+        rule.onNodeWithText("ARCHIVE").assertExists()
+        snap("64-letters-landscape")
+    }
+
+    @Test fun lettersOnAShortScreenWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(letters.copy(letterCursor = "chat"))
+        rule.onNodeWithText("REPLY").assertIsDisplayed()
+        snap("65-letters-short-large-text")
+    }
+
+    @Test fun lettersIsNotAmongTheCommands() {
+        show(base)
+        rule.onNodeWithText("LETTERS").assertDoesNotExist()
+        rule.onNodeWithText("CONFIG").assertIsDisplayed()
     }
 
     @Test fun portalOpensByCommandAndBySwipingLeft() {
