@@ -3,6 +3,7 @@ package com.pocketquest.launcher.ui.home
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
+import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Sky
@@ -60,6 +62,7 @@ import com.pocketquest.launcher.model.UiState
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
+import com.pocketquest.launcher.ui.components.BardRow
 import com.pocketquest.launcher.ui.components.CrtOverlay
 import com.pocketquest.launcher.ui.components.LaunchOverlay
 import com.pocketquest.launcher.ui.components.LocalReduceMotion
@@ -87,7 +90,7 @@ import kotlinx.coroutines.delay
 /** Sizes that shrink on short screens so everything still fits. */
 private class Metrics(val compact: Boolean) {
     val dialogue: Dp = if (compact) 96.dp else 120.dp
-    val commandRow: Dp = if (compact) 34.dp else 40.dp
+    val commandRow: Dp = if (compact) 28.dp else 33.dp
 }
 
 /**
@@ -97,12 +100,13 @@ private class Metrics(val compact: Boolean) {
  */
 const val MAX_FONT_SCALE = 1.3f
 
+/** [away] keeps the screen ready but still, and silent for TalkBack, while PORTAL shows instead. */
 @Composable
-fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier, away: Boolean = false) {
     val density = LocalDensity.current
     val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)) }
-    CompositionLocalProvider(LocalDensity provides capped, LocalReduceMotion provides state.reduceMotion) {
-        HomeContent(state, onEvent, modifier)
+    CompositionLocalProvider(LocalDensity provides capped, LocalReduceMotion provides (state.reduceMotion || away)) {
+        HomeContent(state, onEvent, if (away) modifier.clearAndSetSemantics { } else modifier)
     }
 }
 
@@ -111,7 +115,8 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Phones on their side, and wide windows: three columns instead of a stack.
         val landscape = maxWidth > maxHeight
-        val m = Metrics(compact = maxHeight < 780.dp)
+        // A song needs room of its own, which medium screens only have with the smaller sizes.
+        val m = Metrics(compact = maxHeight < if (state.hud.bard != null) 860.dp else 780.dp)
         val swipe = with(LocalDensity.current) { 90.dp.toPx() }
         val menuOpen = state.menu != null
         // In portrait a menu is drawn over the home screen, which TalkBack must then skip.
@@ -140,6 +145,14 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                             }
                         },
                     ) { _, dy -> total += dy }
+                }
+                .pointerInput(menuOpen) {
+                    if (menuOpen) return@pointerInput
+                    var total = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenPortal) },
+                    ) { _, dx -> total += dx }
                 }
                 .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
                 .statusBarsPadding()
@@ -194,8 +207,17 @@ private fun ColumnScope.PortraitHome(state: UiState, onEvent: (UiEvent) -> Unit,
     HudWindow(state, onEvent)
     Spacer(Modifier.height(10.dp))
     QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val song = state.hud.bard
+        val room = maxHeight
+        if (song != null && room >= BardSmall) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BardWindow(song, palette, small = room < BardFull, onEvent)
+                if (room >= BardFull + 60.dp) SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+            }
+        } else {
+            SwipeHint { onEvent(UiEvent.OpenMenu(Menu.ITEMS)) }
+        }
     }
     DialogueBox(
         message = state.message,
@@ -231,7 +253,7 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
         val target = state.actionTarget
         when {
             state.menu != null -> Column(right) {
-                MenuWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+                MenuWindow(state, onEvent, Modifier.weight(1f).fillMaxWidth(), wide = true)
                 if (target != null) {
                     Spacer(Modifier.height(8.dp))
                     ActionWindow(target, state, onEvent, Modifier.fillMaxWidth())
@@ -250,6 +272,12 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
                     TimeWindow(palette, Modifier) { onEvent(UiEvent.TapTime) }
                     HudWindow(state, onEvent)
                     QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
+                    state.hud.bard?.let { song ->
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            // Phones too short for it still have the song in STATUS.
+                            if (maxHeight >= BardSmall) BardWindow(song, palette, small = maxHeight < BardFull, onEvent)
+                        }
+                    }
                 }
             }
         }
@@ -455,20 +483,20 @@ private fun CommandWindow(current: Menu?, palette: WindowPalette, rowHeight: Dp?
             .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // With no fixed height the rows share the window's height (landscape).
+        val row = Modifier.fillMaxWidth().then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier.weight(1f).heightIn(min = 24.dp))
         Menu.entries.forEach { menu ->
-            val selected = current == menu
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    // With no fixed height the rows share the window's height (landscape).
-                    .then(if (rowHeight != null) Modifier.height(rowHeight) else Modifier.weight(1f).heightIn(min = 28.dp))
-                    .retroClick("Open ${menu.name.lowercase()}") { onEvent(UiEvent.OpenMenu(menu)) },
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (selected) PixelHand()
-                Txt(menu.name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp), maxLines = 1, shrinkToFit = true)
-            }
+            CommandRow(menu.name, selected = current == menu, row) { onEvent(UiEvent.OpenMenu(menu)) }
         }
+        CommandRow("PORTAL", selected = false, row) { onEvent(UiEvent.OpenPortal) }
+    }
+}
+
+@Composable
+private fun CommandRow(name: String, selected: Boolean, modifier: Modifier, onTap: () -> Unit) {
+    Box(modifier.retroClick("Open ${name.lowercase()}", onClick = onTap), contentAlignment = Alignment.CenterStart) {
+        if (selected) PixelHand()
+        Txt(name, Retro.label(11.sp, if (selected) Retro.Gold else Retro.White), Modifier.padding(start = 28.dp), maxLines = 1, shrinkToFit = true)
     }
 }
 
@@ -612,6 +640,16 @@ private fun QuestWindow(quest: QuestState, palette: WindowPalette, onTap: () -> 
         }
         if (time.isNotEmpty()) Txt(time.uppercase(), Retro.label(11.sp), maxLines = 1)
     }
+}
+
+/** Heights of the BARD window with full-size and with small buttons. */
+private val BardFull = 64.dp
+private val BardSmall = 50.dp
+
+/** The song that is playing, while there is one. */
+@Composable
+private fun BardWindow(song: Bard, palette: WindowPalette, small: Boolean, onEvent: (UiEvent) -> Unit) {
+    BardRow(song, onEvent, Modifier.retroWindow(palette).padding(horizontal = 6.dp, vertical = if (small) 0.dp else 4.dp), small)
 }
 
 @Composable

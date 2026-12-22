@@ -22,10 +22,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
+import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
 import com.pocketquest.launcher.model.Skills
 import com.pocketquest.launcher.model.Sky
@@ -452,6 +456,140 @@ class ScreensTest {
         show(base)
         rule.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.3f) }
         assertTrue(events.toString(), UiEvent.OpenMenu(Menu.ITEMS) in events)
+    }
+
+    // ---- POUCHES ----
+
+    private val pouches = listOf(
+        Pouch(1, "GAMES", setOf("app.Music")),
+        Pouch(2, "Travel", setOf("app.Maps", "app.Weather", "app.Calendar", "app.Photos")),
+    )
+    private val pouched = base.copy(menu = Menu.ITEMS, pouches = pouches)
+
+    @Test fun pouchRow() {
+        show(pouched.copy(openPouch = 2))
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("Clock").assertDoesNotExist()
+        rule.onNodeWithText("GAMES").performClick()
+        rule.onNodeWithText("ALL").performClick()
+        rule.onNodeWithText("+ NEW").performClick()
+        rule.onNodeWithText("EDIT").performClick()
+        assertEquals(listOf(UiEvent.OpenPouch(1), UiEvent.OpenPouch(null), UiEvent.NewPouch(), UiEvent.ToggleEditPouch), events)
+        snap("45-pouch")
+    }
+
+    @Test fun searchLooksPastTheOpenPouch() {
+        show(pouched.copy(openPouch = 1, query = "ma"))
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("TRAVEL").assertDoesNotExist()
+    }
+
+    @Test fun pouchEditor() {
+        show(pouched.copy(openPouch = 2, editingPouch = true))
+        rule.onNodeWithContentDescription("Pouch name").performTextReplacement("TRIPS")
+        rule.onNodeWithText("DONE").performClick()
+        rule.onNodeWithText("DELETE").performClick()
+        assertEquals(listOf(UiEvent.RenamePouch(2, "TRIPS"), UiEvent.ToggleEditPouch, UiEvent.DeletePouch(2)), events)
+        snap("46-pouch-edit")
+    }
+
+    @Test fun emptyPouch() {
+        show(pouched.copy(pouches = listOf(Pouch(3, "")), openPouch = 3))
+        rule.onNodeWithText("POUCH 3").assertIsDisplayed()
+        rule.onNodeWithText("Empty. Hold an item in ALL, then tap POUCH.").assertIsDisplayed()
+    }
+
+    @Test fun choosingAPouch() {
+        val maps = Fixtures.app("Maps")
+        show(base.copy(pouches = pouches, actionTarget = maps, choosingPouch = true))
+        rule.onNodeWithText("POUCH: TRAVEL").performClick()
+        rule.onNodeWithText("GAMES").performClick()
+        rule.onNodeWithText("TRAVEL").performClick()
+        snap("47-pouch-choose")
+        assertEquals(listOf(UiEvent.ToggleChoosePouch, UiEvent.TogglePouch(maps, 1), UiEvent.TogglePouch(maps, 2)), events)
+    }
+
+    @Test fun pouchesOnItsSide() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(pouched.copy(openPouch = 2))
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("EDIT").assertIsDisplayed()
+        snap("49-pouch-landscape")
+    }
+
+    @Test fun choosingAPouchOnASmallPhoneOnItsSide() {
+        RuntimeEnvironment.setQualifiers("w700dp-h300dp-land-xhdpi")
+        show(base.copy(pouches = pouches, actionTarget = Fixtures.app("Maps"), choosingPouch = true))
+        rule.onNodeWithText("TRAVEL").assertIsDisplayed()
+        rule.onNodeWithText("MAPS").assertIsDisplayed()
+        snap("48-pouch-choose-landscape")
+    }
+
+    // ---- BARD: the song that is playing ----
+
+    private val song = Bard("Night Drive", "The Synth Knights", playing = true, packageName = "com.example.music")
+    private val singing = base.copy(hud = base.hud.copy(bard = song))
+
+    @Test fun bardOnTheHomeScreen() {
+        show(singing)
+        rule.onNodeWithText("SWIPE UP · ITEMS").assertIsDisplayed() // there is room for both
+        rule.onNodeWithContentDescription("Now playing: Night Drive by The Synth Knights").performClick()
+        rule.onNodeWithContentDescription("Previous song").performClick()
+        rule.onNodeWithContentDescription("Pause").performClick()
+        rule.onNodeWithContentDescription("Next song").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapBard, UiEvent.BardPrevious, UiEvent.BardPlayPause, UiEvent.BardNext), events)
+        snap("40-bard")
+    }
+
+    @Test fun bardTakesTheHintsPlaceOnShorterScreens() {
+        // A common small phone, less its status and navigation bars.
+        RuntimeEnvironment.setQualifiers("w360dp-h720dp-xhdpi")
+        show(singing)
+        rule.onNodeWithText("Night Drive").assertIsDisplayed()
+        rule.onNodeWithText("SWIPE UP · ITEMS").assertDoesNotExist()
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        snap("41-bard-short")
+    }
+
+    @Test fun bardWithTheLargestTextOnAShortScreen() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(singing)
+        rule.onNodeWithText("GUIDE").assertIsDisplayed()
+        snap("42-bard-short-large-text")
+    }
+
+    @Test fun bardLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(singing.copy(hud = singing.hud.copy(bard = song.copy(playing = false))))
+        rule.onNodeWithContentDescription("Play").assertIsDisplayed()
+        snap("43-bard-landscape")
+    }
+
+    @Test fun bardInStatus() {
+        show(singing.copy(menu = Menu.STATUS))
+        rule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        snap("44-status-bard")
+    }
+
+    @Test fun silentBardInStatus() {
+        show(base.copy(menu = Menu.STATUS, hud = base.hud.copy(gold = null)))
+        rule.onNodeWithText("Tap to hear what is playing").performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.TapBard), events)
+    }
+
+    @Test fun portalOpensByCommandAndBySwipingLeft() {
+        show(base)
+        rule.onNodeWithText("PORTAL").performClick()
+        // Up and down count for the other swipes, so a slightly slanted one still works.
+        rule.onRoot().performTouchInput { swipe(percentOffset(0.8f, 0.7f), percentOffset(0.2f, 0.72f)) }
+        assertEquals(listOf<UiEvent>(UiEvent.OpenPortal, UiEvent.OpenPortal), events)
+    }
+
+    @Test fun swipingRightOnTheHomeScreenDoesNothing() {
+        show(base)
+        rule.onRoot().performTouchInput { swipe(percentOffset(0.2f, 0.7f), percentOffset(0.8f, 0.7f)) }
+        assertEquals(emptyList<UiEvent>(), events)
     }
 
     @Test fun itemsMenuInput() {

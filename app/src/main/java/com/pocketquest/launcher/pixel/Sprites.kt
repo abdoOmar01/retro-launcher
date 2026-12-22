@@ -28,6 +28,19 @@ object Sprites {
     val arrowUp = Sprite(7, 4, listOf("...g", "..ggg", ".ggggg", "ggggggg"), mapOf('g' to 0xFFF8D030))
     val arrowDown = Sprite(7, 4, listOf("ggggggg", ".ggggg", "..ggg", "...g"), mapOf('g' to 0xFFF8D030))
 
+    private fun control(vararg rows: String) = Sprite(7, 8, rows.toList(), mapOf('g' to 0xFFF8D030))
+    val play = control("gg", "gggg", "ggggg", "ggggggg", "ggggggg", "ggggg", "gggg", "gg")
+    val pause = control("ggg.ggg", "ggg.ggg", "ggg.ggg", "ggg.ggg", "ggg.ggg", "ggg.ggg", "ggg.ggg", "ggg.ggg")
+    val next = control("g....gg", "gg...gg", "ggg..gg", "gggg.gg", "gggg.gg", "ggg..gg", "gg...gg", "g....gg")
+    val previous = control("gg....g", "gg...gg", "gg..ggg", "gg.gggg", "gg.gggg", "gg..ggg", "gg...gg", "gg....g")
+
+    val lute = sprite16(
+        mapOf('a' to 0xFFE07028, 'b' to 0xFFF8A040, 'd' to 0xFF8A4A18, 'w' to 0xFFF8F0A0),
+        "............kkk", "...........kddwk", "...........kdddk", "..........kddkk", ".........kddk", "........kddk",
+        "....kkkkddk", "..kkbbbbdk", ".kbbbbbdbbk", ".kbaaakkbbk", "kbaaakddkabk", "kbaaakddkabk", "kbaaaakkaabk",
+        ".kbaaaaaabk", "..kbbaabbk", "...kkkkkk",
+    )
+
     val calendar = sprite16(
         mapOf('a' to 0xFFE04040, 'b' to 0xFFF8F8F8, 'c' to 0xFFE04040),
         "", "...kk.....kk", ".kkkkkkkkkkkkkk", ".kaaaaaaaaaaaak", ".kaaaaaaaaaaaak", ".kkkkkkkkkkkkkk",

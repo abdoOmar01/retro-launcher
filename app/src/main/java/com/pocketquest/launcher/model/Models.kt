@@ -114,6 +114,8 @@ data class Settings(
     val partySize: Int = 4,
     /** A double tap on the home screen's sky locks the phone (needs the lock service). */
     val doubleTapLock: Boolean = false,
+    /** Show the song that is playing. */
+    val bard: Boolean = true,
 ) {
     companion object {
         val PARTY_SIZES = listOf(4, 6, 8)
@@ -143,6 +145,9 @@ sealed interface QuestState {
     data object NeedsPermission : QuestState
 }
 
+/** The song that is playing, or on pause, and the app that plays it. */
+data class Bard(val title: String, val artist: String, val playing: Boolean, val packageName: String)
+
 data class Hud(
     val batteryPercent: Int? = null,
     val charging: Boolean = false,
@@ -152,6 +157,8 @@ data class Hud(
     /** Unread notifications per app ("package#userSerial"). */
     val goldByApp: Map<String, Int> = emptyMap(),
     val quest: QuestState = QuestState.NeedsPermission,
+    /** Null while no player is active, notification access is off, or CONFIG > BARD is. */
+    val bard: Bard? = null,
 ) {
     /** Unread notifications from [app]'s package in its profile. */
     fun goldFor(app: AppEntry): Int = goldByApp["${app.packageName}#${app.userSerial}"] ?: 0
@@ -180,11 +187,30 @@ data class UiState(
     val hidden: Set<String> = emptySet(),
     /** ITEMS lists hidden apps too (dimmed). */
     val showHidden: Boolean = false,
+    val pouches: List<Pouch> = emptyList(),
+    /** The pouch ITEMS shows, by id; null for the whole bag. */
+    val openPouch: Int? = null,
+    /** The open pouch's name is being edited. */
+    val editingPouch: Boolean = false,
+    /** The long-press window lists the pouches. */
+    val choosingPouch: Boolean = false,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     val skills: Skills = Skills.Loading,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
+    /** The full-color widget screen is showing instead of the 16-bit one. */
+    val portalOpen: Boolean = false,
+    /** The last change of [portalOpen] should not animate: the player came home from another app. */
+    val portalInstant: Boolean = false,
+    /** PORTAL's widgets, in the order the grid places them. */
+    val widgets: List<PlacedWidget> = emptyList(),
+    /** The widget picker is open over PORTAL. */
+    val pickingWidget: Boolean = false,
+    /** Widgets on offer; null while they are being read. */
+    val widgetChoices: List<WidgetChoice>? = null,
+    /** The widget whose hold sheet is open. */
+    val heldWidget: Int? = null,
 ) {
     /** True when text should appear at once and nothing should blink, bob or wipe. */
     val reduceMotion: Boolean
@@ -205,8 +231,17 @@ data class UiState(
     val filteredApps: List<AppEntry>
         get() {
             val q = query.trim()
-            return if (q.isEmpty()) bagApps else Search.rank(bagApps, q)
+            // A search looks through the whole bag, whichever pouch is open.
+            if (q.isNotEmpty()) return Search.rank(bagApps, q)
+            val pouch = pouches.firstOrNull { it.id == openPouch } ?: return bagApps
+            return bagApps.filter { it.key in pouch.keys }
         }
+
+    /** This state with every 16-bit window closed. */
+    fun home() = copy(
+        menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false,
+        openPouch = null, editingPouch = false, choosingPouch = false,
+    )
 }
 
 sealed interface UiEvent {
@@ -218,6 +253,19 @@ sealed interface UiEvent {
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
     data object ToggleShowHidden : UiEvent
+
+    /** Show one pouch in ITEMS, or with null the whole bag. */
+    data class OpenPouch(val id: Int?) : UiEvent
+
+    /** A new pouch, holding [app] if there is one. */
+    data class NewPouch(val app: AppEntry? = null) : UiEvent
+    data object ToggleEditPouch : UiEvent
+    data class RenamePouch(val id: Int, val name: String) : UiEvent
+    data class DeletePouch(val id: Int) : UiEvent
+    data object ToggleChoosePouch : UiEvent
+
+    /** Put [app] in a pouch, or take it out again. */
+    data class TogglePouch(val app: AppEntry, val id: Int) : UiEvent
 
     /** The keyboard's Go key in FIND ITEM: use the best match. */
     data object UseTopResult : UiEvent
@@ -233,6 +281,13 @@ sealed interface UiEvent {
     data class SetRotate(val on: Boolean) : UiEvent
     data class SetPartySize(val size: Int) : UiEvent
     data class SetDoubleTapLock(val on: Boolean) : UiEvent
+    data class SetBard(val on: Boolean) : UiEvent
+
+    /** The song: opens its player, or explains notification access when that is off. */
+    data object TapBard : UiEvent
+    data object BardPlayPause : UiEvent
+    data object BardNext : UiEvent
+    data object BardPrevious : UiEvent
 
     /** A double tap on the home screen, away from any window. */
     data object DoubleTapHome : UiEvent
@@ -251,6 +306,18 @@ sealed interface UiEvent {
     data object SetAsHome : UiEvent
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
+
+    data object OpenPortal : UiEvent
+    data object ClosePortal : UiEvent
+    data object PickWidget : UiEvent
+    data class AddWidget(val choice: WidgetChoice) : UiEvent
+    data class HoldWidget(val id: Int) : UiEvent
+    data class ResizeWidget(val id: Int, val spanX: Int, val spanY: Int) : UiEvent
+
+    /** Earlier (negative) or later in PORTAL's order. */
+    data class MoveWidget(val id: Int, val by: Int) : UiEvent
+    data class OpenWidgetSettings(val id: Int) : UiEvent
+    data class RemoveWidget(val id: Int) : UiEvent
 
     /** The A–Z strip in ITEMS jumped to [letter]; the list scrolls itself, this only plays the blip. */
     data class Jump(val letter: Char) : UiEvent
@@ -272,4 +339,8 @@ sealed interface Effect {
     data object ExpandNotifications : Effect
     data object LockScreen : Effect
     data object OpenAccessibilitySettings : Effect
+
+    /** Ask Android to let this launcher show [choice] as widget [id]. */
+    data class AskForWidget(val id: Int, val choice: WidgetChoice) : Effect
+    data class SetUpWidget(val id: Int) : Effect
 }

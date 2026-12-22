@@ -11,6 +11,10 @@ enum class Sfx(val notes: List<Note>) {
     CANCEL(listOf(Note(520.0, 0.06), Note(330.0, 0.09))),
     CAST(listOf(Note(784.0, 0.05), Note(988.0, 0.05), Note(1319.0, 0.05), Note(1568.0, 0.10))),
     BOOT(listOf(Note(523.0, 0.08), Note(659.0, 0.08), Note(784.0, 0.08), Note(1047.0, 0.18))),
+
+    /** Into PORTAL's full color, and back to 16 bits. */
+    WARP(listOf(262, 330, 392, 523, 659, 784, 1047, 1319, 1568).map { Note(it.toDouble(), 0.055) } + Note(2093.0, 0.2)),
+    UNWARP(listOf(1568, 1319, 1047, 784, 659, 523, 392, 330).map { Note(it.toDouble(), 0.055) } + Note(262.0, 0.16)),
 }
 
 /** Renders square-wave chiptune sequences to 16-bit mono PCM. No audio files needed. */

@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.PlacedWidget
+import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.WindowPalette
@@ -34,8 +36,11 @@ class SettingsStore(private val context: Context) {
         val sky = stringPreferencesKey("sky")
         val partySize = intPreferencesKey("party_size")
         val doubleTapLock = booleanPreferencesKey("double_tap_lock")
+        val bard = booleanPreferencesKey("bard")
         val party = stringPreferencesKey("party")
         val hidden = stringPreferencesKey("hidden")
+        val widgets = stringPreferencesKey("widgets")
+        val pouches = stringPreferencesKey("pouches")
         val launches = stringPreferencesKey("launches")
         val log = stringPreferencesKey("log")
         val stepBaseline = intPreferencesKey("step_baseline")
@@ -53,6 +58,9 @@ class SettingsStore(private val context: Context) {
         val log: List<LogEntry>,
         /** Keys of apps kept out of ITEMS. */
         val hidden: Set<String> = emptySet(),
+        /** PORTAL's widgets, in order. */
+        val widgets: List<PlacedWidget> = emptyList(),
+        val pouches: List<Pouch> = emptyList(),
     )
 
     val snapshots: Flow<Snapshot> = context.dataStore.data.map { p -> p.toSnapshot() }
@@ -72,11 +80,14 @@ class SettingsStore(private val context: Context) {
             sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
             partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
             doubleTapLock = this[Keys.doubleTapLock] ?: false,
+            bard = this[Keys.bard] ?: true,
         ),
         party = this[Keys.party]?.let(::decodeKeys),
         launches = decodeCounts(this[Keys.launches].orEmpty()),
         log = decodeLog(this[Keys.log].orEmpty()),
         hidden = decodeKeys(this[Keys.hidden].orEmpty()).toSet(),
+        widgets = decodeWidgets(this[Keys.widgets].orEmpty()),
+        pouches = decodePouches(this[Keys.pouches].orEmpty()),
     )
 
     suspend fun update(transform: (Settings) -> Settings) {
@@ -95,6 +106,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.sky] = next.sky.name
             p[Keys.partySize] = next.partySize
             p[Keys.doubleTapLock] = next.doubleTapLock
+            p[Keys.bard] = next.bard
         }
     }
 
@@ -104,6 +116,14 @@ class SettingsStore(private val context: Context) {
 
     suspend fun saveHidden(keys: Set<String>) {
         context.dataStore.edit { it[Keys.hidden] = encodeKeys(keys.sorted()) }
+    }
+
+    suspend fun saveWidgets(widgets: List<PlacedWidget>) {
+        context.dataStore.edit { it[Keys.widgets] = encodeWidgets(widgets) }
+    }
+
+    suspend fun savePouches(pouches: List<Pouch>) {
+        context.dataStore.edit { it[Keys.pouches] = encodePouches(pouches) }
     }
 
     /** Counts a launch and adds a line to the adventure log (newest first, last [LOG_SIZE] kept). */
@@ -153,6 +173,36 @@ class SettingsStore(private val context: Context) {
                 val tab = line.lastIndexOf('\t')
                 if (tab <= 0) null else line.substring(tab + 1).toIntOrNull()?.let { line.substring(0, tab) to it }
             }.toMap()
+
+        fun encodeWidgets(widgets: List<PlacedWidget>): String =
+            widgets.joinToString("\n") { w ->
+                listOf(w.id, w.provider, w.spanX, w.spanY, w.label.replace('\t', ' ').replace('\n', ' ')).joinToString("\t")
+            }
+
+        fun decodeWidgets(text: String): List<PlacedWidget> =
+            text.lineSequence().mapNotNull { line ->
+                val p = line.split('\t')
+                if (p.size != 5) return@mapNotNull null
+                PlacedWidget(
+                    id = p[0].toIntOrNull() ?: return@mapNotNull null,
+                    provider = p[1],
+                    spanX = p[2].toIntOrNull() ?: return@mapNotNull null,
+                    spanY = p[3].toIntOrNull() ?: return@mapNotNull null,
+                    label = p[4],
+                )
+            }.toList()
+
+        fun encodePouches(pouches: List<Pouch>): String =
+            pouches.joinToString("\n") { p ->
+                (listOf(p.id.toString(), p.name.replace('\t', ' ').replace('\n', ' ')) + p.keys.sorted()).joinToString("\t")
+            }
+
+        fun decodePouches(text: String): List<Pouch> =
+            text.lineSequence().mapNotNull { line ->
+                val p = line.split('\t')
+                if (p.size < 2) return@mapNotNull null
+                Pouch(p[0].toIntOrNull() ?: return@mapNotNull null, p[1], p.drop(2).filter { it.isNotEmpty() }.toSet())
+            }.toList()
 
         fun encodeLog(log: List<LogEntry>): String =
             log.joinToString("\n") { listOf(it.time, it.appKey, it.text.replace('\t', ' ').replace('\n', ' ')).joinToString("\t") }
