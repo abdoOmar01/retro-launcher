@@ -71,6 +71,10 @@ The **Release** workflow checks that the tag matches `versionName`, runs the tes
 the signed APK and app bundle, verifies the signature, and attaches both to a GitHub release
 named after the tag. The R8 mapping file is kept with the workflow run's files.
 
+Until `POCKET_QUEST_KEYSTORE_BASE64` is set, pushing a tag builds nothing and the workflow
+only leaves a notice. In that case build the APK yourself (step 2) and attach it to a release
+by hand, signed with the same key as the releases before it.
+
 ## Moving your phone from the debug build
 
 Debug builds are now called **Pocket Quest (debug)** and have their own app id, so a debug
