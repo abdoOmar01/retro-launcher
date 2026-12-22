@@ -94,9 +94,11 @@ fun PixelTransition(open: Boolean, atOnce: Boolean, home: @Composable (away: Boo
     fun Modifier.screen(layer: GraphicsLayer, isPortal: Boolean) = drawWithContent {
         if (recording) {
             // One pixel per dp is plenty for blocks of 4dp and up, and quick to copy.
-            val small = IntSize(ceil(size.width / density).toInt(), ceil(size.height / density).toInt())
+            // The density is read first: inside record, asking Compose for it never returns.
+            val perDp = density
+            val small = IntSize(ceil(size.width / perDp).toInt(), ceil(size.height / perDp).toInt())
             layer.record(size = small) {
-                scale(1 / density, pivot = Offset.Zero) { this@drawWithContent.drawContent() }
+                scale(1 / perDp, pivot = Offset.Zero) { this@drawWithContent.drawContent() }
             }
         }
         if (frame == null && showing == isPortal) drawContent()

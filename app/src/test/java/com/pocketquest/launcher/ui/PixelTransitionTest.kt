@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntSize
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.ui.components.LocalIconLoader
 import com.pocketquest.launcher.ui.components.LocalSkyHour
@@ -55,6 +56,7 @@ class PixelTransitionTest {
     private var wallpaper by mutableStateOf(true)
     private val pictures = ArrayDeque<ImageBitmap>()
     private var captures = 0
+    private val recorded = mutableListOf<IntSize>()
     private var broken = false
 
     private fun picture(scale: Float = 1f): Bitmap {
@@ -76,8 +78,9 @@ class PixelTransitionTest {
             CompositionLocalProvider(
                 LocalIconLoader provides FakeIcons(), LocalWidgetViews provides FakeWidgets(),
                 LocalStillFrame provides true, LocalSkyHour provides 23,
-                LocalScreenCapture provides {
+                LocalScreenCapture provides { layer ->
                     captures++
+                    recorded += layer.size
                     if (broken) error("no graphics")
                     pictures.removeFirst().also { p -> pictures.addLast(p) }
                 },
@@ -109,10 +112,11 @@ class PixelTransitionTest {
         Snapshot.sendApplyNotifications()
     }
 
-    /** Runs frames until [captures] pictures are taken and the first step is up. */
+    /** Runs frames, drawing each as a phone would, until [captures] pictures are taken and the first step is up. */
     private fun toFirstStep(wanted: Int = 2) {
         repeat(200) {
             rule.mainClock.advanceTimeByFrame()
+            rule.runOnUiThread { picture() }
             if (captures == wanted) {
                 Thread.sleep(150) // the frames are worked out on another thread
                 rule.mainClock.advanceTimeByFrame()
@@ -139,6 +143,14 @@ class PixelTransitionTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText("Add widget").assertIsDisplayed()
         rule.onNodeWithText("ITEMS").assertDoesNotExist()
+    }
+
+    /** Both screens are recorded while they are drawn, at one pixel per dp. */
+    @Test fun screensAreRecordedAsTheyAreDrawn() {
+        start()
+        change { open = true }
+        toFirstStep()
+        assertEquals(listOf(IntSize(390, 844), IntSize(390, 844)), recorded)
     }
 
     @Test fun andBack() {
