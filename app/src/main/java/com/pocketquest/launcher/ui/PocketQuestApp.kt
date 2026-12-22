@@ -15,6 +15,7 @@ import com.pocketquest.launcher.ui.components.LocalIconLoader
 import com.pocketquest.launcher.ui.home.HomeScreen
 import com.pocketquest.launcher.ui.portal.HostedWidgets
 import com.pocketquest.launcher.ui.portal.LocalWidgetViews
+import com.pocketquest.launcher.ui.portal.PixelTransition
 import com.pocketquest.launcher.ui.portal.PortalScreen
 
 @Composable
@@ -30,7 +31,11 @@ fun PocketQuestApp(vm: LauncherViewModel) {
     // A home screen has nowhere to go back to: Back closes windows and otherwise does nothing.
     BackHandler { vm.onEvent(UiEvent.Back) }
     CompositionLocalProvider(LocalIconLoader provides loader, LocalWidgetViews provides widgets) {
-        HomeScreen(state, vm::onEvent, away = state.portalOpen)
-        if (state.portalOpen) PortalScreen(state, vm::onEvent)
+        PixelTransition(
+            open = state.portalOpen,
+            atOnce = state.reduceMotion || state.portalInstant,
+            home = { away -> HomeScreen(state, vm::onEvent, away = away) },
+            portal = { PortalScreen(state, vm::onEvent) },
+        )
     }
 }

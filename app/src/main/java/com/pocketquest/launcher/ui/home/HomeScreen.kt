@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -99,14 +98,13 @@ private class Metrics(val compact: Boolean) {
  */
 const val MAX_FONT_SCALE = 1.3f
 
-/** [away] keeps the screen ready but unseen, still and silent while PORTAL covers it. */
+/** [away] keeps the screen ready but still, and silent for TalkBack, while PORTAL shows instead. */
 @Composable
 fun HomeScreen(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier, away: Boolean = false) {
     val density = LocalDensity.current
     val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)) }
     CompositionLocalProvider(LocalDensity provides capped, LocalReduceMotion provides (state.reduceMotion || away)) {
-        // Not drawing it also lets the wallpaper behind the window show.
-        HomeContent(state, onEvent, if (away) modifier.drawWithContent { }.clearAndSetSemantics { } else modifier)
+        HomeContent(state, onEvent, if (away) modifier.clearAndSetSemantics { } else modifier)
     }
 }
 
