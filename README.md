@@ -1,67 +1,53 @@
-# Pocket Quest (working name)
-
-A retro Android home-screen launcher styled after a 16-bit RPG pause menu.
-Your favorite apps are your **party**, the app drawer is your **ITEMS** bag,
-quick actions are **MAGIC**, and the phone's battery, steps and notifications
-show up as **HP**, **XP** and **GOLD**.
-
-<p>
-<img src="docs/screenshots/01-home.png" width="200" alt="Home screen">
-<img src="docs/screenshots/03-items.png" width="200" alt="ITEMS menu">
-<img src="docs/screenshots/06-equip-ember.png" width="200" alt="EQUIP menu, Ember windows">
-<img src="docs/screenshots/10-launching.png" width="200" alt="Launch screen">
-</p>
-<p>
-<img src="docs/screenshots/24-home-day-slate.png" width="200" alt="Home screen by day, Slate windows">
-<img src="docs/screenshots/28-party-eight.png" width="200" alt="A party of eight with unread badges">
-<img src="docs/screenshots/22-items-hidden.png" width="200" alt="ITEMS showing hidden apps">
-<img src="docs/screenshots/08-config.png" width="200" alt="CONFIG menu">
+<p align="center">
+<img src="docs/banner.png" alt="Pocket Quest: your home screen, as a 16-bit RPG pause menu">
 </p>
 
-## Status
+<p align="center">
+<a href="https://github.com/abdoOmar01/retro-launcher/releases/latest"><img src="https://img.shields.io/github/v/release/abdoOmar01/retro-launcher?label=release&color=F8D030" alt="Latest release"></a>
+<img src="https://img.shields.io/badge/Android-8.0%2B-40C060" alt="Android 8.0 or newer">
+<a href="https://github.com/abdoOmar01/retro-launcher/actions/workflows/android.yml"><img src="https://github.com/abdoOmar01/retro-launcher/actions/workflows/android.yml/badge.svg?branch=main" alt="Build status"></a>
+</p>
 
-| Phase | What | State |
-|---|---|---|
-| 1 | Interactive HTML mockup | Done |
-| 2 | Android app (Kotlin + Jetpack Compose) | First version done; tried on one phone |
+# Pocket Quest
 
-## Install it on your phone
+An Android home-screen launcher that turns your phone into a 16-bit RPG pause menu.
+Your favorite apps are your **party**, the app drawer is your **ITEMS** bag, quick actions
+are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** and **GOLD**.
 
-1. Get the APK: a signed build from the repository's **Releases** page (see
-   [docs/RELEASING.md](docs/RELEASING.md) to make one), or the latest debug build from the
-   **Actions** tab (latest green **Android** run > **pocket-quest-debug-apk**). Or build it
-   yourself (below).
-2. Open the APK on the phone and allow installing from that source.
-3. Press Home. Android asks which home app to use: pick **Pocket Quest** (debug builds are
-   called **Pocket Quest (debug)**).
-   (Or open Pocket Quest, go to **CONFIG**, tap **SET AS HOME APP**.)
+**[Download the latest APK](https://github.com/abdoOmar01/retro-launcher/releases/latest)** · [How to install](#install)
 
-To go back to your old launcher, pick it again under Android Settings > Apps > Default apps > Home app.
+## Screenshots
 
-### Turning on GOLD (notification access)
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/screenshots/28-party-eight.png" alt="A party of eight apps with levels and unread badges"><br><b>PARTY</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/03-items.png" alt="ITEMS: every app, with search and an A to Z strip"><br><b>ITEMS</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/15-magic-skills.png" alt="MAGIC: quick actions and app shortcuts"><br><b>MAGIC</b></td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="docs/screenshots/06-equip-ember.png" alt="EQUIP: window colors, sky and icon style"><br><b>EQUIP</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/07-status.png" alt="STATUS: battery, steps, unread count and recent apps"><br><b>STATUS</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/08-config.png" alt="CONFIG: sound, motion, party size and more"><br><b>CONFIG</b></td>
+</tr>
+</table>
 
-Tap the GOLD box. The GUIDE box explains each step; tap it to go on, and the last tap opens
-Pocket Quest's own notification-access page.
+It works on its side too:
 
-On Android 13 and later the switch there may be greyed out, because Android locks
-notification access for apps installed from a file. To unlock it: Settings > Apps >
-Pocket Quest (App info) > three-dot menu (top right) > **Allow restricted settings**, then
-tap GOLD again. That menu item only appears after you have tried the switch once.
+<img src="docs/screenshots/19-landscape.png" alt="The home screen in landscape, in three columns">
 
-Play Protect may also warn about or block the install, for the same reason: an app from a
-file that asks for notification access. That is expected for a build that is not from the
-Play Store.
+## Features
 
-### Turning on double tap to lock
+- **Apps that level up**: party members gain levels the more you open them.
+- **A home screen that is a HUD**: battery, steps, unread notifications and your next
+  calendar event. Each one is optional.
+- **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
+- **Your colors**: six window colors, a sky that follows the time of day, an optional CRT
+  filter, and pixel or original icons.
+- **Chiptune sounds**, generated in code. They can be turned off.
+- **Private**: the app has no internet permission.
 
-CONFIG > DOUBLE TAP > LOCK. Android only lets a launcher lock the screen through an
-accessibility service, so the GUIDE then walks you to Settings > Accessibility, where you
-switch on **Pocket Quest double tap to lock** (often under Downloaded or Installed apps). The
-service receives no events and cannot read the screen; it only locks the phone (Android 9+).
-On Android 13 and later the switch may be greyed out for the same reason as GOLD's: use
-**Allow restricted settings** in Pocket Quest's App info first.
-
-## What it does
+<details>
+<summary><b>Everything it does, menu by menu</b></summary>
 
 - **Party**: 4 favorite apps (or 6 or 8: CONFIG > PARTY) with pixel-art portraits and a level
   that grows the more you open them. A gold badge shows each one's unread notifications. Tap
@@ -93,14 +79,66 @@ On Android 13 and later the switch may be greyed out for the same reason as GOLD
   without any of them.
 - **Sound**: square-wave chiptune blips generated in code (no audio files).
 
-### Privacy
+</details>
+
+## Install
+
+Needs Android 8.0 or newer.
+
+1. On your phone, open the **[latest release](https://github.com/abdoOmar01/retro-launcher/releases/latest)** and
+   download the `.apk` file.
+2. Open it and allow installing from that source if Android asks. Play Protect may warn about
+   it or block it, because it is an app from a file that asks for notification access. That is
+   expected for a build that is not from the Play Store.
+3. Press Home and pick **Pocket Quest**. (Or open Pocket Quest, go to **CONFIG**, tap
+   **SET AS HOME APP**.)
+
+To go back to your old launcher, pick it again under Android Settings > Apps > Default apps >
+Home app.
+
+<details>
+<summary><b>Turning on GOLD (notification access)</b></summary>
+
+Tap the GOLD box. The GUIDE box explains each step; tap it to go on, and the last tap opens
+Pocket Quest's own notification-access page.
+
+On Android 13 and later the switch there may be greyed out, because Android locks
+notification access for apps installed from a file. To unlock it: Settings > Apps >
+Pocket Quest (App info) > three-dot menu (top right) > **Allow restricted settings**, then
+tap GOLD again. That menu item only appears after you have tried the switch once.
+
+</details>
+
+<details>
+<summary><b>Turning on double tap to lock</b></summary>
+
+CONFIG > DOUBLE TAP > LOCK. Android only lets a launcher lock the screen through an
+accessibility service, so the GUIDE then walks you to Settings > Accessibility, where you
+switch on **Pocket Quest double tap to lock** (often under Downloaded or Installed apps). The
+service receives no events and cannot read the screen; it only locks the phone (Android 9+).
+On Android 13 and later the switch may be greyed out for the same reason as GOLD's: use
+**Allow restricted settings** in Pocket Quest's App info first.
+
+</details>
+
+<details>
+<summary><b>Trying the newest debug build</b></summary>
+
+Every push builds a debug APK: open the latest green **Android** run in the
+[Actions tab](https://github.com/abdoOmar01/retro-launcher/actions/workflows/android.yml) and download
+**pocket-quest-debug-apk** (you need to be signed in to GitHub). It installs as
+**Pocket Quest (debug)**, beside the release build.
+
+</details>
+
+## Privacy
 
 Nothing leaves the phone; the app has no internet permission. GOLD uses notification access
 only to count unread notifications (in total, and per app for the badges on party members),
 never to read them. The calendar is read only for the next
 event's title and time.
 
-### Known limits
+## Known limits
 
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
@@ -115,7 +153,7 @@ event's title and time.
   does nothing.
 - Not yet: widgets.
 
-## Build it
+## Build it yourself
 
 Needs JDK 17 or newer and the Android SDK (platform 36).
 
@@ -136,7 +174,8 @@ Versions are pinned to the Android Gradle plugin 8.13 line (Compose BOM 2025.12.
 Newer Compose releases need plugin 9.1 and compileSdk 37. R8 is pinned to 9.6.3 in the root
 `build.gradle.kts`, because the one bundled with plugin 8.13 can't read Kotlin 2.4 metadata.
 
-## Project layout
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 app/src/main/java/com/pocketquest/launcher/
@@ -154,3 +193,8 @@ docs/DESIGN.md             design spec
 docs/RELEASING.md          release key, signed builds, tagged releases
 licenses/                  font licenses (SIL OFL)
 ```
+
+</details>
+
+The app started as an interactive HTML mockup, which is still here: open `mockup/index.html`
+in a browser. The look is described in [docs/DESIGN.md](docs/DESIGN.md).
