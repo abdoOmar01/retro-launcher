@@ -25,9 +25,9 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 <td align="center" width="33%"><img src="docs/screenshots/15-magic-skills.png" alt="MAGIC: quick actions and app shortcuts"><br><b>MAGIC</b></td>
 </tr>
 <tr>
-<td align="center" width="33%"><img src="docs/screenshots/06-equip-ember.png" alt="EQUIP: window colors, sky and icon style"><br><b>EQUIP</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/06-equip-ember.png" alt="EQUIP: window colors, sky, icon style and home screen"><br><b>EQUIP</b></td>
 <td align="center" width="33%"><img src="docs/screenshots/07-status.png" alt="STATUS: battery, steps, unread count and recent apps"><br><b>STATUS</b></td>
-<td align="center" width="33%"><img src="docs/screenshots/08-config.png" alt="CONFIG: sound, motion, party size and more"><br><b>CONFIG</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/08-config.png" alt="CONFIG: touch, sound, motion and more"><br><b>CONFIG</b></td>
 </tr>
 <tr>
 <td align="center" width="33%"><img src="docs/screenshots/51-portal.png" alt="PORTAL: full-color Android widgets on the phone's wallpaper"><br><b>PORTAL</b> (sample widgets)</td>
@@ -40,6 +40,10 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 <td align="center" width="33%"><img src="docs/screenshots/84-weather-rain.png" alt="The home screen on a rainy afternoon"><br><b>WEATHER</b></td>
 </tr>
 </table>
+
+The moon in the sky has the shape of the real one that night:
+
+<img src="docs/screenshots/76-moon-phases.png" alt="The moon from new to full and back, in pixels">
 
 It works on its side too:
 
@@ -57,16 +61,17 @@ It works on its side too:
 - **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
 - **Your colors**: six window colors, an optional CRT filter, and pixel or original icons.
-- **A living sky**: the sun crosses the sky by day and the moon by night, while clouds and
+- **A living sky**: the sun crosses the sky by day and the moon, in its real phase, by night, while clouds and
   three rows of mountains drift past, the near ones fastest. Turn on the weather and your real
   clouds, rain, snow, fog and storms roll in.
+- **A Hijri date**, if you want one, under the ordinary date.
 - **Chiptune sounds**, generated in code. They can be turned off.
 - **Private**: nothing goes online unless you turn on the weather, which sends only your rough location.
 
 <details>
 <summary><b>Everything it does, menu by menu</b></summary>
 
-- **Party**: 4 favorite apps (or 6 or 8: CONFIG > PARTY) with pixel-art portraits and a level
+- **Party**: 4 favorite apps (or 6 or 8: EQUIP > PARTY SIZE) with pixel-art portraits and a level
   that grows the more you open them. A gold badge shows each one's unread notifications. Tap
   once to point at one, tap again to open it (CONFIG can switch to one tap). Hold for USE /
   REMOVE / HIDE / INFO / DROP.
@@ -75,19 +80,22 @@ It works on its side too:
   Maps); the keyboard's Go key opens the top match. Pick an app, then USE, EQUIP (join the
   party), HIDE (keep it out of ITEMS; it stays installed), INFO (Android's app info) or DROP
   (Android's uninstall prompt). **HID n** shows hidden apps, where SHOW brings one back. Swipe
-  up on the home screen to open it; the keyboard comes up ready (CONFIG > SEARCH > LIST to
-  start on the list).
+  up on the home screen to open it; the keyboard comes up ready (CONFIG > ITEMS OPENS >
+  LIST to start on the list).
 - **POUCHES**: folders in ITEMS. **+ NEW** makes one; hold an app and tap POUCH to put it in or
   take it out. An app can be in several pouches and always stays in ALL. EDIT renames or deletes
   the open pouch. Search looks through everything.
 - **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer), and
   **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
-- **EQUIP**: window color (Azure, Ember, Moss, Dusk, Slate, Rose), sky (follows the time of day,
-  or always night), weather (off until you turn it on), CRT scanline filter, pixel or original icons.
+- **EQUIP** is what you see: window color (Azure, Ember, Moss, Dusk, Slate, Rose), sky (follows the
+  time of day, or always night; it names the moon's phase too), weather (off until you turn it on),
+  CRT scanline filter, pixel or original icons, party size, BARD and the Hijri date.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
-- **CONFIG**: sound, haptics, one or two taps to open, motion, search keyboard, party size,
-  double tap to lock, what a swipe down opens, BARD, turn with the phone, step goal, set as home app.
+- **CONFIG** is how it behaves: one or two taps to open, what a swipe down opens, double tap to
+  lock, how ITEMS opens, sound, haptics, motion, turn with the phone, step goal, home app and version.
+- **HIJRI DATE** (EQUIP, off at first): today in Android's Umm al-Qura calendar, in the TIME window. **HIJRI DAY**
+  moves it up to two days either way, for places where the month starts by sighting the moon.
 - **PORTAL**: a full-color screen for other apps' widgets, on your wallpaper. **Add widget** lists
   them by app; Android asks once whether Pocket Quest may show them. Hold a widget to resize,
   move, set up or remove it. Swipe right, 16-BIT, Back or Home returns.
@@ -104,7 +112,7 @@ It works on its side too:
   shows text at once and stops the blinking, bobbing, twinkling, the moving scenery, the launch
   wipe and PORTAL's pixels.
 - **Landscape**: on its side the home screen becomes three columns (party and dialogue, commands,
-  HUD); menus open beside the party. CONFIG > ROTATE OFF keeps it upright.
+  HUD); menus open beside the party. Turning CONFIG > ROTATE off keeps it upright.
 - **HUD**: HP = battery, XP = steps today (toward CONFIG's step goal), GOLD = unread
   notifications, NEXT QUEST = your next calendar event. Each one is off until you tap it and allow access; the launcher works
   without any of them.
@@ -143,7 +151,7 @@ tap GOLD again. That menu item only appears after you have tried the switch once
 <details>
 <summary><b>Turning on double tap to lock</b></summary>
 
-CONFIG > DOUBLE TAP > LOCK. Android only lets a launcher lock the screen through an
+Turn on CONFIG > DOUBLE TAP LOCK. Android only lets a launcher lock the screen through an
 accessibility service, so the GUIDE then walks you to Settings > Accessibility, where you
 switch on **Pocket Quest double tap to lock** (often under Downloaded or Installed apps). The
 service receives no events and cannot read the screen; it only locks the phone (Android 9+).
@@ -186,9 +194,12 @@ event's title and time.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
 - How much battery the moving scenery uses has not been measured yet.
+- The moon's phase is the real one, drawn as the northern half of the world sees it. Its path is not: it is up from
+  sunset to sunrise every night, so there is always one to see.
+- The Hijri date changes at midnight, not at sunset.
 - Without WEATHER the sun rises at 6:30 and sets at 18:30 everywhere.
 - XP counts steps from the first time the launcher reads the step counter each day.
-- App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
+- App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIGINAL shows the originals.
 - PARTY SKILLS shows shortcuts for party members only, not for every app.
 - Text follows the phone's font size up to 1.3x normal. The home screen is one fixed screen of
   windows, so larger settings are held at 1.3x; at large sizes ITEMS switches to one column.
@@ -235,7 +246,7 @@ Newer Compose releases need plugin 9.1 and compileSdk 37. R8 is pinned to 9.6.3 
 app/src/main/java/com/pocketquest/launcher/
   MainActivity.kt          home activity; runs launches, intents and permission prompts
   LauncherViewModel.kt     all launcher behavior: taps, menus, party, messages, HUD
-  model/                   UI state, events, leveling, the sun and moon's path
+  model/                   UI state, events, leveling, the sun and moon, the Hijri date
   data/                    installed apps (LauncherApps), saved settings (DataStore)
   hud/                     battery, steps, GOLD notification counter, LETTERS, BARD, calendar, flashlight, weather
   widgets/                 hosts other apps' widgets for PORTAL

@@ -114,8 +114,17 @@ data class Settings(
     val bard: Boolean = true,
     /** A swipe down opens LETTERS; off, it pulls down Android's own shade. */
     val letters: Boolean = true,
+    /** Show the Hijri date under the ordinary one. */
+    val hijri: Boolean = false,
+    /** Days to move the Hijri date by, for places where the month starts by sighting the moon. */
+    val hijriOffset: Int = 0,
 ) {
     companion object {
+        /** The Hijri date can move this many days either way. */
+        const val MAX_HIJRI_OFFSET = 2
+
+        fun clampHijriOffset(days: Int): Int = days.coerceIn(-MAX_HIJRI_OFFSET, MAX_HIJRI_OFFSET)
+
         val PARTY_SIZES = listOf(4, 6, 8)
 
         /** The allowed party size nearest to [size]. */
@@ -155,7 +164,7 @@ data class Hud(
     /** Unread notifications per app ("package#userSerial"). */
     val goldByApp: Map<String, Int> = emptyMap(),
     val quest: QuestState = QuestState.NeedsPermission,
-    /** Null while no player is active, notification access is off, or CONFIG > BARD is. */
+    /** Null while no player is active, notification access is off, or EQUIP > BARD is. */
     val bard: Bard? = null,
 ) {
     /** Unread notifications from [app]'s package in its profile. */
@@ -200,6 +209,8 @@ data class UiState(
     val letterCursor: String? = null,
     val reply: Reply? = null,
     val skills: Skills = Skills.Loading,
+    /** Pocket Quest is the phone's home app; null until Android has said. */
+    val isHomeApp: Boolean? = null,
     /** The last weather report, which may be old; null while the weather is off or not known yet. */
     val weather: Weather? = null,
     /** Android's "Remove animations" is on. */
@@ -309,6 +320,10 @@ sealed interface UiEvent {
 
     /** The XP goal; the ViewModel keeps it between [Settings.MIN_STEP_GOAL] and [Settings.MAX_STEP_GOAL]. */
     data class SetStepGoal(val goal: Int) : UiEvent
+    data class SetHijri(val on: Boolean) : UiEvent
+
+    /** Days to move the Hijri date by; the ViewModel keeps it within [Settings.MAX_HIJRI_OFFSET]. */
+    data class SetHijriOffset(val days: Int) : UiEvent
     data object TapQuest : UiEvent
     data object TapGold : UiEvent
     data object TapSteps : UiEvent

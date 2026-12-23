@@ -28,6 +28,7 @@ import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
@@ -46,6 +47,7 @@ import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WeatherReport
 import com.pocketquest.launcher.model.WidgetChoice
 import com.pocketquest.launcher.model.WindowPalette
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -177,6 +179,19 @@ class LauncherViewModelTest {
         vm.waitFor("loading") { !it.loading }
         vm.onEvent(UiEvent.OpenMenu(Menu.MAGIC))
         vm.waitFor("skills") { it.skills == Skills.NotHome }
+    }
+
+    @Test fun `CONFIG knows whether this is the home app, also after coming back from Android's picker`() {
+        val launcherApps = Shadow.extract<ShadowLauncherApps>(app.getSystemService(LauncherApps::class.java))
+        launcherApps.setHasShortcutHostPermission(false)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        assertNull(vm.state.value.isHomeApp)
+        vm.onEvent(UiEvent.OpenMenu(Menu.CONFIG))
+        vm.waitFor("not the home app") { it.isHomeApp == false }
+        launcherApps.setHasShortcutHostPermission(true)
+        vm.onResume()
+        vm.waitFor("the home app") { it.isHomeApp == true }
     }
 
     @Test fun `MAGIC reads the party's skills once it is the home app`() {
@@ -364,6 +379,20 @@ class LauncherViewModelTest {
         assertEquals(Settings.MAX_STEP_GOAL, vm.state.value.settings.stepGoal)
 
         newVm().waitFor("saved goal") { it.settings.stepGoal == Settings.MAX_STEP_GOAL }
+    }
+
+    @Test fun `the Hijri date is off at first, moves two days at most and is saved`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        assertFalse(vm.state.value.settings.hijri)
+        vm.onEvent(UiEvent.SetHijri(true))
+        assertTrue(vm.state.value.settings.hijri)
+        vm.onEvent(UiEvent.SetHijriOffset(1))
+        assertEquals("Then today is ${Hijri.format(LocalDate.now(), 1)}.", vm.state.value.message)
+        vm.onEvent(UiEvent.SetHijriOffset(-9))
+        assertEquals(-Settings.MAX_HIJRI_OFFSET, vm.state.value.settings.hijriOffset)
+
+        newVm().waitFor("saved Hijri date") { it.settings.hijri && it.settings.hijriOffset == -Settings.MAX_HIJRI_OFFSET }
     }
 
     @Test fun `TIME, HP and a swipe down open the clock, battery page and shade`() {

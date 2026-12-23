@@ -31,6 +31,7 @@ import com.pocketquest.launcher.hud.systemReducedMotion
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Letter
@@ -57,6 +58,7 @@ import com.pocketquest.launcher.pixel.IconRepository
 import com.pocketquest.launcher.widgets.WidgetHost
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -192,6 +194,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         startSteps()
         // Back from Android's home-app picker or an app update: the skills may have changed.
         if (_state.value.menu == Menu.MAGIC) refreshSkills()
+        refreshHomeApp()
         viewModelScope.launch { refreshQuest() }
         refreshBard()
         if (notificationAccessEnabled(context)) {
@@ -373,6 +376,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val goal = Settings.clampStepGoal(event.goal)
                 changeSettings("Daily goal set to ${NumberFormat.getIntegerInstance().format(goal)} steps.") { it.copy(stepGoal = goal) }
             }
+            is UiEvent.SetHijri -> changeSettings(
+                if (event.on) "TIME now shows the Hijri date too." else "The Hijri date is put away.",
+            ) { it.copy(hijri = event.on) }
+            is UiEvent.SetHijriOffset -> {
+                val days = Settings.clampHijriOffset(event.days)
+                val today = Hijri.format(LocalDate.now(), days)
+                changeSettings(if (today == null) "The Hijri calendar has no such day." else "Then today is $today.") { it.copy(hijriOffset = days) }
+            }
             UiEvent.TapQuest -> tapQuest()
             UiEvent.TapGold -> tapGold()
             UiEvent.TapSteps -> tapSteps()
@@ -513,13 +524,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         armedSlot = -1
         _state.update { it.home().copy(menu = menu) }
         if (menu == Menu.MAGIC) refreshSkills()
+        if (menu == Menu.CONFIG) refreshHomeApp()
         say(
             when (menu) {
                 Menu.ITEMS -> "Your bag holds ${_state.value.bagApps.size} items. Tap one to inspect, tap again to use."
                 Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
-                Menu.EQUIP -> "Change your gear: window color, sky, weather, CRT filter and icons."
+                Menu.EQUIP -> "Change your gear: how your world looks, and what your home screen shows."
                 Menu.STATUS -> "Your vital signs, read from the phone."
-                Menu.CONFIG -> "Adjust how this world behaves."
+                Menu.CONFIG -> "Adjust how this world behaves: touch, sound, motion and goals."
                 Menu.LETTERS -> lettersLine()
             },
         )
@@ -946,6 +958,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             send(if (skill == null) Effect.Launch(app) else Effect.LaunchSkill(skill, app))
             delay(1_500)
             _state.update { if (it.launching?.key == app.key) it.copy(launching = null) else it }
+        }
+    }
+
+    private fun refreshHomeApp() {
+        viewModelScope.launch {
+            val home = withContext(Dispatchers.IO) { apps.canReadShortcuts() }
+            _state.update { it.copy(isHomeApp = home) }
         }
     }
 

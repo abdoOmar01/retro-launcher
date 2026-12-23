@@ -11,13 +11,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,9 +30,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -50,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -195,11 +201,11 @@ fun blinkPhase(periodMillis: Int = 1000): Boolean {
     return t >= 0.5f
 }
 
-/** The white-glove pointing cursor. */
+/** The white-glove pointing cursor. It bobs by one of its own pixels. */
 @Composable
 fun PixelHand(modifier: Modifier = Modifier) {
     val bob = blinkPhase(500)
-    SpriteImage(Sprites.hand, modifier.offset(x = if (bob) 3.dp else 0.dp).size(26.dp, 16.dp))
+    SpriteImage(Sprites.hand, modifier.offset(x = if (bob) 2.dp else 0.dp).size(26.dp, 22.dp))
 }
 
 /** An app's icon: pixel art or the original, with a potion as the placeholder. */
@@ -293,6 +299,67 @@ fun PixelBar(fraction: Float, color: Color, modifier: Modifier = Modifier, heigh
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .background(color),
         )
+    }
+}
+
+/**
+ * A column that scrolls, with a small arrow at the edge while there is more that way, as in the
+ * games' long menus.
+ */
+@Composable
+fun ScrollPane(modifier: Modifier = Modifier, spacing: Dp = 8.dp, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
+        ScrollArrows(scroll)
+    }
+}
+
+/**
+ * The arrows of a list that fills a menu window down to its frame: the lower one sits on the
+ * frame like the GUIDE's name, the upper one in the gap above the list. Neither covers a row
+ * nor takes touches.
+ */
+@Composable
+fun BoxScope.ScrollArrows(state: ScrollableState) {
+    val blink = blinkPhase()
+    if (state.canScrollBackward) {
+        ScrollArrow(Sprites.arrowUp, blink, Modifier.align(Alignment.TopCenter).offset(y = (-9).dp).testTag("more above"))
+    }
+    if (state.canScrollForward) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 17.dp)
+                .testTag("more below")
+                .background(Retro.Ink, RoundedCornerShape(3.dp))
+                .border(2.dp, Retro.White, RoundedCornerShape(3.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) { ScrollArrow(Sprites.arrowDown, blink) }
+    }
+}
+
+@Composable
+private fun ScrollArrow(arrow: Sprite, blink: Boolean, modifier: Modifier = Modifier) =
+    SpriteImage(arrow, modifier.size(14.dp, 8.dp).alpha(if (blink) 0.35f else 1f))
+
+/** An on/off switch in blocks of 2dp. Only the picture: the row around it takes the tap. */
+@Composable
+fun PixelSwitch(on: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(44.dp, 24.dp)) {
+        val px = 2.dp.toPx()
+        fun block(color: Color, x: Int, y: Int, w: Int, h: Int) = drawRect(color, Offset(x * px, y * px), Size(w * px, h * px))
+        val frame = if (on) Retro.Gold else Retro.Slate
+        // The frame, with its corners cut as everything round is in this world.
+        block(frame, 1, 0, 20, 12)
+        block(frame, 0, 1, 22, 10)
+        block(if (on) Color(0xFF6A5410) else Retro.Ink, 1, 1, 20, 10)
+        val x = if (on) 12 else 2
+        block(if (on) Retro.Gold else Retro.Steel, x, 2, 8, 8)
+        block(Retro.White, x, 2, 7, 1)
+        block(Retro.White, x, 2, 1, 7)
+        block(if (on) Color(0xFFB08A18) else Retro.Slate, x, 9, 8, 1)
+        block(if (on) Color(0xFFB08A18) else Retro.Slate, x + 7, 2, 1, 8)
     }
 }
 

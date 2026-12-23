@@ -2,36 +2,60 @@ package com.pocketquest.launcher.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.percentOffset
-import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pocketquest.launcher.R
 import com.pocketquest.launcher.model.Bard
+import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Letter
 import com.pocketquest.launcher.model.LetterAction
 import com.pocketquest.launcher.model.Menu
+import com.pocketquest.launcher.model.MoonPhase
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.QuestState
@@ -45,11 +69,15 @@ import com.pocketquest.launcher.model.Weather
 import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.ui.components.LocalIconLoader
+import com.pocketquest.launcher.ui.components.LocalMoon
 import com.pocketquest.launcher.ui.components.LocalSkyMinute
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.components.SkyBackground
+import com.pocketquest.launcher.ui.components.Txt
 import com.pocketquest.launcher.ui.home.HomeScreen
+import com.pocketquest.launcher.ui.theme.Retro
 import java.io.File
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,10 +102,15 @@ class ScreensTest {
     private val events = mutableListOf<UiEvent>()
     private val base = Fixtures.home
 
-    /** [hour] fixes the sky (23 is night) so screenshots don't depend on when tests run. */
-    private fun show(state: UiState, hour: Int = 23, minute: Int = 0) {
+    /** [hour] and [moon] (its angle) fix the sky (23 is night) so screenshots don't depend on when tests run. */
+    private fun show(state: UiState, hour: Int = 23, minute: Int = 0, moon: Double = 300.0) {
         rule.setContent {
-            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true, LocalSkyMinute provides hour * 60 + minute) {
+            CompositionLocalProvider(
+                LocalIconLoader provides FakeIcons(),
+                LocalStillFrame provides true,
+                LocalSkyMinute provides hour * 60 + minute,
+                LocalMoon provides MoonPhase(moon),
+            ) {
                 HomeScreen(state, { events += it })
             }
         }
@@ -103,6 +136,22 @@ class ScreensTest {
         snap("01-home")
     }
 
+    /** The app's icon as Android draws it from its layers; launchers show the middle two thirds. */
+    @Test fun appIcon() {
+        val icon = rule.activity.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        val sheet = Bitmap.createBitmap(3 * 432, 432, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        listOf(listOf(icon.background, icon.foreground), listOf(icon.foreground), listOf(icon.monochrome!!)).forEachIndexed { i, layers ->
+            layers.forEach { it.setBounds(i * 432, 0, (i + 1) * 432, 432); it.draw(canvas) }
+        }
+        val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
+        File(dir, "00-icon.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // The potion's outline and liquid, and clear corners around it.
+        assertEquals(0xFF080820.toInt(), sheet.getPixel(432 + 216, 24 * 4 + 4))
+        assertEquals(0xFF58A8F8.toInt(), sheet.getPixel(432 + 216, 75 * 4))
+        assertEquals(0, sheet.getPixel(432 + 20, 20))
+    }
+
     @Test fun homeByDay() {
         show(base.copy(settings = base.settings.copy(palette = WindowPalette.SLATE)), hour = 12)
         snap("24-home-day-slate")
@@ -121,6 +170,99 @@ class ScreensTest {
     @Test fun skySunset() { show(base, hour = 17, minute = 50); snap("73-sky-sunset") }
     @Test fun skyMoonrise() { show(base, hour = 19, minute = 40); snap("74-sky-moonrise") }
     @Test fun skyMidnight() { show(base, hour = 0, minute = 30); snap("75-sky-midnight") }
+
+    /** Every shape of the moon, side by side on one sheet, and how much of each is lit. */
+    @Test fun moonPhases() {
+        var angle by mutableDoubleStateOf(180.0)
+        rule.setContent {
+            // Half past midnight: the moon is at its highest, clear of the clouds.
+            CompositionLocalProvider(LocalSkyMinute provides 30, LocalMoon provides MoonPhase(angle)) {
+                SkyBackground(alwaysNight = false, weather = null, moving = false)
+            }
+        }
+        val view = rule.activity.window.decorView
+        fun picture(at: Double): Bitmap {
+            angle = at
+            rule.waitForIdle()
+            return Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        fun litIn(picture: Bitmap) = (0 until view.height).flatMap { y ->
+            (0 until view.width).filter { picture.getPixel(it, y) in moonlight }.map { it to y }
+        }
+        val full = litIn(picture(180.0))
+        val left = full.minOf { it.first }
+        val right = full.maxOf { it.first }
+        val top = full.minOf { it.second }
+        val cell = right - left + 24
+        val sheet = Bitmap.createBitmap(cell * 12, cell, Bitmap.Config.ARGB_8888)
+        for (i in 0 until 12) {
+            val picture = picture(i * 30.0)
+            Canvas(sheet).drawBitmap(Bitmap.createBitmap(picture, left - 12, top - 12, cell, cell), (i * cell).toFloat(), 0f, null)
+            val lit = litIn(picture)
+            assertEquals("lit at ${i * 30}", MoonPhase(i * 30.0).lit, lit.size / full.size.toDouble(), 0.08)
+            // Waxing shines on the right, waning on the left.
+            val side = if (lit.isEmpty()) 0.0 else lit.map { it.first }.average() - (left + right) / 2.0
+            if (i in 1..5) assertTrue("$i: $side", side > 0)
+            if (i in 7..11) assertTrue("$i: $side", side < 0)
+        }
+        val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
+        File(dir, "76-moon-phases.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The lit moon and its seas. */
+    private val moonlight = setOf(0xFFF0E8C8.toInt(), 0xFFD0C6A4.toInt())
+
+    @Test fun homeUnderAFullMoon() { show(base, hour = 0, minute = 30, moon = 180.0); snap("77-sky-full-moon") }
+    @Test fun homeUnderANewMoon() { show(base, hour = 0, minute = 30, moon = 3.0); snap("78-sky-new-moon") }
+
+    // ---- The Hijri date ----
+
+    private val withHijri = base.copy(settings = base.settings.copy(hijri = true))
+
+    /** The date shows, and the window's [label] only gives way where it must. */
+    private fun assertHijri(label: Boolean) {
+        rule.onNodeWithText(Hijri.format(LocalDate.now())!!, useUnmergedTree = true).assertIsDisplayed()
+        rule.onAllNodesWithText("TIME", useUnmergedTree = true).assertCountEquals(if (label) 1 else 0)
+    }
+
+    @Test fun hijriDate() { show(withHijri); assertHijri(label = true); snap("100-hijri") }
+
+    @Test fun hijriDateIsOffUntilTurnedOn() {
+        show(base)
+        rule.onNodeWithText(Hijri.format(LocalDate.now())!!, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun hijriDateOnShortScreenWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h640dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(withHijri)
+        assertHijri(label = false)
+        snap("101-hijri-short-large-text")
+    }
+
+    /** The longest date, in the TIME window's 104dp, at the largest text the home screen uses. */
+    @Test fun longestHijriDateFits() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        rule.setContent { Txt("29 DHU HIJJA 1448", Retro.body(19.sp), Modifier.width(104.dp), maxLines = 1, shrinkToFit = true) }
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText("29 DHU HIJJA 1448").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().isLineEllipsized(0))
+    }
+
+    @Test fun hijriDateLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        show(withHijri)
+        assertHijri(label = true)
+        snap("102-hijri-landscape")
+    }
+
+    @Test fun hijriSettings() {
+        show(withHijri.copy(menu = Menu.EQUIP, settings = withHijri.settings.copy(hijriOffset = 2)))
+        rule.onNode(clickLabelled("Raise HIJRI DAY")).performScrollTo().assertIsNotEnabled()
+        rule.onNode(clickLabelled("Lower HIJRI DAY")).performClick()
+        assertEquals(UiEvent.SetHijriOffset(1), events.last())
+        snap("103-equip-hijri")
+    }
 
     private fun under(kind: WeatherKind, wind: Int = 15) = base.copy(
         settings = base.settings.copy(weather = true),
@@ -156,7 +298,7 @@ class ScreensTest {
 
     @Test fun weatherIsOffUntilTurnedOn() {
         show(base.copy(menu = Menu.EQUIP))
-        rule.onNodeWithText("Goes online with your rough location").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Goes online with rough location").performScrollTo().assertIsDisplayed()
     }
 
     /** What is on screen where the sky shows, between the next quest and the guide box. */
@@ -281,7 +423,7 @@ class ScreensTest {
 
     @Test fun skyNightIgnoresTheClock() {
         show(base.copy(menu = Menu.EQUIP, settings = base.settings.copy(sky = Sky.NIGHT)), hour = 12)
-        rule.onNodeWithText("Always a starry night").performScrollTo().assertExists()
+        rule.onNodeWithText("Moon: waning crescent").performScrollTo().assertIsDisplayed()
         snap("26-equip-sky-night")
     }
 
@@ -461,8 +603,144 @@ class ScreensTest {
     }
 
     @Test fun config() {
-        show(base.copy(menu = Menu.CONFIG, settings = base.settings.copy(palette = WindowPalette.DUSK), message = "Adjust how this world behaves."))
+        show(base.copy(menu = Menu.CONFIG, settings = base.settings.copy(palette = WindowPalette.DUSK), message = "Adjust how this world behaves: touch, sound, motion and goals."))
         snap("08-config")
+    }
+
+    // ---- Settings: EQUIP is what you see, CONFIG how it behaves ----
+
+    private val equipSettings = listOf("SKY", "WEATHER", "CRT FILTER", "ICON STYLE", "PARTY SIZE", "BARD", "HIJRI DATE")
+    private val configSettings =
+        listOf("OPEN APPS", "SWIPE DOWN", "DOUBLE TAP LOCK", "ITEMS OPENS", "SOUND", "HAPTICS", "MOTION", "ROTATE", "STEP GOAL")
+
+    @Test fun equipHoldsTheLooks() {
+        show(base.copy(menu = Menu.EQUIP))
+        // SKY is also the name of its group.
+        equipSettings.forEach { rule.onAllNodesWithText(it, useUnmergedTree = true).assertCountEquals(if (it == "SKY") 2 else 1) }
+        configSettings.forEach { rule.onAllNodesWithText(it, useUnmergedTree = true).assertCountEquals(0) }
+    }
+
+    @Test fun configHoldsTheBehavior() {
+        show(base.copy(menu = Menu.CONFIG))
+        configSettings.forEach { rule.onAllNodesWithText(it, useUnmergedTree = true).assertCountEquals(1) }
+        (equipSettings - "SKY").forEach { rule.onAllNodesWithText(it, useUnmergedTree = true).assertCountEquals(0) }
+    }
+
+    /** Taps the far left of the row called [label], away from its switch. */
+    private fun flip(label: String, wasOn: Boolean): UiEvent {
+        rule.onNode(isToggleable() and hasText(label)).performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .run { if (wasOn) assertIsOn() else assertIsOff() }
+            .performTouchInput { click(percentOffset(0.05f, 0.5f)) }
+        return events.last()
+    }
+
+    @Test fun switchesFlipFromAnywhereOnTheirRow() {
+        show(base.copy(menu = Menu.EQUIP))
+        assertEquals(UiEvent.SetWeather(true), flip("WEATHER", wasOn = false))
+        assertEquals(UiEvent.SetCrt(false), flip("CRT FILTER", wasOn = true))
+        assertEquals(UiEvent.SetBard(false), flip("BARD", wasOn = true))
+        assertEquals(UiEvent.SetHijri(true), flip("HIJRI DATE", wasOn = false))
+    }
+
+    @Test fun configSwitchesAndChoices() {
+        show(base.copy(menu = Menu.CONFIG))
+        assertEquals(UiEvent.SetDoubleTapLock(true), flip("DOUBLE TAP LOCK", wasOn = false))
+        assertEquals(UiEvent.SetSound(false), flip("SOUND", wasOn = true))
+        assertEquals(UiEvent.SetHaptics(false), flip("HAPTICS", wasOn = true))
+        assertEquals(UiEvent.SetRotate(false), flip("ROTATE", wasOn = true))
+        fun pick(choice: String): UiEvent {
+            rule.onNodeWithText(choice).performScrollTo().performClick()
+            return events.last()
+        }
+        assertEquals(UiEvent.SetSingleTap(true), pick("1 TAP"))
+        assertEquals(UiEvent.SetSingleTap(false), pick("2 TAPS"))
+        assertEquals(UiEvent.SetLetters(false), pick("ANDROID"))
+        assertEquals(UiEvent.SetSearchKeyboard(false), pick("LIST"))
+        assertEquals(UiEvent.SetMotion(Motion.LESS), pick("LESS"))
+    }
+
+    @Test fun equipChoices() {
+        show(base.copy(menu = Menu.EQUIP))
+        fun pick(choice: String): UiEvent {
+            rule.onNodeWithText(choice).performScrollTo().performClick()
+            return events.last()
+        }
+        assertEquals(UiEvent.SetPalette(WindowPalette.ROSE), pick("ROSE"))
+        assertEquals(UiEvent.SetSky(Sky.NIGHT), pick("NIGHT"))
+        assertEquals(UiEvent.SetPixelIcons(false), pick("ORIGINAL"))
+        assertEquals(UiEvent.SetPartySize(8), pick("8"))
+    }
+
+    @Test fun homeAppButtonLeadsUntilItIsDone() {
+        show(base.copy(menu = Menu.CONFIG, isHomeApp = false))
+        rule.onNodeWithText("SET AS HOME APP").assertIsDisplayed().performClick()
+        assertEquals(UiEvent.SetAsHome, events.last())
+        rule.onNodeWithText("CHANGE").assertDoesNotExist()
+        snap("110-config-not-home")
+    }
+
+    @Test fun theHomeAppOnlySaysSo() {
+        show(base.copy(menu = Menu.CONFIG, isHomeApp = true))
+        rule.onNodeWithText("SET AS HOME APP").assertDoesNotExist()
+        rule.onNodeWithText("CHANGE").performScrollTo().performClick()
+        assertEquals(UiEvent.SetAsHome, events.last())
+    }
+
+    @Test fun arrowsShowWhereThereIsMore() {
+        show(base.copy(menu = Menu.CONFIG, isHomeApp = true))
+        rule.onNodeWithTag("more below").assertExists()
+        rule.onNodeWithTag("more above").assertDoesNotExist()
+        rule.onNodeWithText("Fonts: Press Start 2P", substring = true).performScrollTo()
+        rule.onNodeWithTag("more below").assertDoesNotExist()
+        rule.onNodeWithTag("more above").assertExists()
+    }
+
+    @Test fun noArrowsWhereEverythingFits() {
+        show(base.copy(menu = Menu.STATUS))
+        rule.onNodeWithTag("more below").assertDoesNotExist()
+    }
+
+    /** EQUIP and CONFIG, from the top and from the bottom. */
+    private fun settingsShots(name: String) {
+        var menu by mutableStateOf(Menu.EQUIP)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalIconLoader provides FakeIcons(),
+                LocalStillFrame provides true,
+                LocalSkyMinute provides 30,
+                LocalMoon provides MoonPhase(160.0),
+            ) { HomeScreen(withHijri.copy(menu = menu, isHomeApp = true), { }) }
+        }
+        for (shown in listOf(Menu.EQUIP, Menu.CONFIG)) {
+            menu = shown
+            rule.waitForIdle()
+            snap("$name-${shown.name.lowercase()}-top")
+            rule.onNode(hasScrollAction()).performTouchInput { repeat(5) { swipeUp(durationMillis = 100) } }
+            rule.waitForIdle()
+            rule.onNodeWithTag("more below").assertDoesNotExist()
+            snap("$name-${shown.name.lowercase()}-end")
+        }
+    }
+
+    @Test fun settingsScreens() = settingsShots("111")
+
+    @Test fun settingsScreensSmallWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        settingsShots("112-large-text")
+    }
+
+    @Test fun settingsScreensLandscape() {
+        RuntimeEnvironment.setQualifiers("w844dp-h390dp-land-xhdpi")
+        settingsShots("113-landscape")
+    }
+
+    @Test fun statusSmallWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h700dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        show(base.copy(menu = Menu.STATUS, hud = base.hud.copy(steps = StepsState.NeedsPermission, gold = null)))
+        snap("114-status-large-text")
     }
 
     @Test fun longPressWindow() {

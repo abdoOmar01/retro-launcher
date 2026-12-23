@@ -52,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.Bard
+import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.QuestState
+import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Sky
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
@@ -82,14 +84,16 @@ import com.pocketquest.launcher.ui.menus.MenuWindow
 import com.pocketquest.launcher.ui.theme.Retro
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** Sizes that shrink on short screens so everything still fits. */
-private class Metrics(val compact: Boolean) {
+private class Metrics(val compact: Boolean, twoDates: Boolean) {
     val dialogue: Dp = if (compact) 96.dp else 120.dp
-    val commandRow: Dp = if (compact) 28.dp else 33.dp
+    /** A second date in TIME takes its room from the commands above it. */
+    val commandRow: Dp = if (compact) 28.dp else if (twoDates) 30.dp else 33.dp
 }
 
 /**
@@ -115,7 +119,7 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
         // Phones on their side, and wide windows: three columns instead of a stack.
         val landscape = maxWidth > maxHeight
         // A song needs room of its own, which medium screens only have with the smaller sizes.
-        val m = Metrics(compact = maxHeight < if (state.hud.bard != null) 860.dp else 780.dp)
+        val m = Metrics(compact = maxHeight < if (state.hud.bard != null) 860.dp else 780.dp, twoDates = state.settings.hijri)
         val swipe = with(LocalDensity.current) { 90.dp.toPx() }
         val menuOpen = state.menu != null
         // In portrait a menu is drawn over the home screen, which TalkBack must then skip.
@@ -199,7 +203,7 @@ private fun ColumnScope.PortraitHome(state: UiState, onEvent: (UiEvent) -> Unit,
         Column(Modifier.width(128.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CommandWindow(state.menu, palette, m.commandRow, onEvent)
             GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
-            TimeWindow(palette, Modifier.weight(1f)) { onEvent(UiEvent.TapTime) }
+            TimeWindow(state.settings, Modifier.weight(1f)) { onEvent(UiEvent.TapTime) }
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -268,7 +272,7 @@ private fun LandscapeHome(state: UiState, onEvent: (UiEvent) -> Unit) {
                     GoldWindow(state.hud.gold, palette) { onEvent(UiEvent.TapGold) }
                 }
                 Column(Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TimeWindow(palette, Modifier) { onEvent(UiEvent.TapTime) }
+                    TimeWindow(state.settings, Modifier) { onEvent(UiEvent.TapTime) }
                     HudWindow(state, onEvent)
                     QuestWindow(state.hud.quest, palette) { onEvent(UiEvent.TapQuest) }
                     state.hud.bard?.let { song ->
@@ -523,7 +527,7 @@ private fun GoldWindow(gold: Int?, palette: WindowPalette, onTap: () -> Unit) {
 }
 
 @Composable
-private fun TimeWindow(palette: WindowPalette, modifier: Modifier, onTap: () -> Unit) {
+private fun TimeWindow(settings: Settings, modifier: Modifier, onTap: () -> Unit) {
     val context = LocalContext.current
     val still = LocalStillFrame.current
     val now by produceState(Date()) {
@@ -535,20 +539,31 @@ private fun TimeWindow(palette: WindowPalette, modifier: Modifier, onTap: () -> 
     val is24 = DateFormat.is24HourFormat(context)
     val clock = SimpleDateFormat(if (is24) "HH:mm" else "h:mm", Locale.getDefault()).format(now)
     val date = SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(now).uppercase()
-    Column(
+    val hijri = if (settings.hijri) Hijri.format(now.toInstant().atZone(ZoneId.systemDefault()).toLocalDate(), settings.hijriOffset) else null
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .retroWindow(palette)
+            .retroWindow(settings.palette)
             .retroClick("Open the clock", onClick = onTap)
             .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Txt("TIME", Retro.label(9.sp, Retro.Gold))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Txt(clock, Retro.label(16.sp), maxLines = 1, shrinkToFit = true)
-            if (!is24) Txt(SimpleDateFormat("a", Locale.getDefault()).format(now), Retro.body(18.sp, Retro.Mist), maxLines = 1)
+        // A second date fills the window: on short screens and with large text the label makes room for it.
+        val roomForLabel = hijri == null || maxHeight >= with(LocalDensity.current) { 74.sp.toDp() } + 6.dp
+        // Standing up, the window's height is given: two dates spread over all of it.
+        val spread = hijri != null && roomForLabel && constraints.hasFixedHeight
+        Column(
+            if (spread) Modifier.fillMaxHeight() else Modifier,
+            verticalArrangement = if (spread) Arrangement.SpaceBetween else Arrangement.spacedBy(if (hijri == null) 4.dp else 2.dp),
+        ) {
+            if (roomForLabel) Txt("TIME", Retro.label(9.sp, Retro.Gold))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Measured last, so it shrinks before AM or PM is cut off.
+                Txt(clock, Retro.label(16.sp), Modifier.weight(1f, fill = false), maxLines = 1, shrinkToFit = true)
+                if (!is24) Txt(SimpleDateFormat("a", Locale.getDefault()).format(now), Retro.body(18.sp, Retro.Mist), maxLines = 1)
+            }
+            Txt(date, Retro.body(19.sp, Retro.Mist), maxLines = 1)
+            if (hijri != null) Txt(hijri, Retro.body(19.sp, Retro.Mist), maxLines = 1, shrinkToFit = true)
         }
-        Txt(date, Retro.body(19.sp, Retro.Mist), maxLines = 1)
     }
 }
 
