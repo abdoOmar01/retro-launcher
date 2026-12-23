@@ -2,6 +2,7 @@ package com.pocketquest.launcher
 
 import android.annotation.SuppressLint
 import android.app.SearchManager
+import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.ContentUris
@@ -29,6 +30,7 @@ import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.ui.PocketQuestApp
+import com.pocketquest.launcher.wallpaper.SkyWallpaperService
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -59,6 +61,16 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.keepWeather() }
+        }
+        lifecycleScope.launch {
+            // The live wallpaper need not move behind the 16-bit sky; PORTAL lets it show.
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    vm.state.map { !it.portalOpen }.collect { SkyWallpaperService.covered.value = it }
+                } finally {
+                    SkyWallpaperService.covered.value = false
+                }
+            }
         }
         lifecycleScope.launch {
             vm.state.map { it.settings.rotate }.distinctUntilChanged().collect { rotate ->
@@ -137,6 +149,7 @@ class MainActivity : ComponentActivity() {
             is Effect.RequestPermission -> askPermission.launch(effect.permission)
             Effect.OpenNotificationAccess -> openNotificationAccess()
             Effect.OpenHomeSettings -> start(Intent(Settings.ACTION_HOME_SETTINGS))
+            Effect.OpenLiveWallpaper -> openLiveWallpaper()
             Effect.OpenClock -> start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
             Effect.OpenBattery -> if (!tryStart(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))) start(Intent(Settings.ACTION_SETTINGS))
             Effect.ExpandNotifications -> if (!expandNotifications()) LockService.openShade()
@@ -194,6 +207,13 @@ class MainActivity : ComponentActivity() {
             if (tryStart(detail)) return
         }
         start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+
+    /** Android's preview of our live wallpaper, or its list of them where a phone has no such page. */
+    private fun openLiveWallpaper() {
+        val preview = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, SkyWallpaperService.component(this))
+        if (!tryStart(preview) && !tryStart(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))) vm.onNoLiveWallpaper()
     }
 
     /**

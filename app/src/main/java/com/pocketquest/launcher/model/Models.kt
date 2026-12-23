@@ -57,7 +57,10 @@ enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
     ROSE("ROSE", 0xFF3A0C2A, 0xFF9C2E68),
 }
 
-/** EQUIP > SKY: the scenery behind the windows. */
+/** EQUIP > SCENE: the land under the sky. */
+enum class Land(val label: String) { PEAKS("PEAKS"), SEA("SEA"), DESERT("DESERT"), FOREST("FOREST"), TOWN("TOWN") }
+
+/** EQUIP > SKY: the time of day behind the windows. */
 enum class Sky(val label: String) {
     /** The sun and moon follow the phone's clock, and the weather shows if it is on. */
     TIME("TIME"),
@@ -103,6 +106,7 @@ data class Settings(
     val motion: Motion = Motion.AUTO,
     /** Opening ITEMS puts the cursor in FIND ITEM and brings up the keyboard. */
     val searchKeyboard: Boolean = true,
+    val land: Land = Land.PEAKS,
     val sky: Sky = Sky.TIME,
     /** Show the real weather in the sky. Goes online with the rough location, so off until asked for. */
     val weather: Boolean = false,
@@ -119,6 +123,13 @@ data class Settings(
     /** Days to move the Hijri date by, for places where the month starts by sighting the moon. */
     val hijriOffset: Int = 0,
 ) {
+    /** Whether to keep still, given Android's own "Remove animations" setting. */
+    fun reduceMotion(system: Boolean): Boolean = when (motion) {
+        Motion.AUTO -> system
+        Motion.FULL -> false
+        Motion.LESS -> true
+    }
+
     companion object {
         /** The Hijri date can move this many days either way. */
         const val MAX_HIJRI_OFFSET = 2
@@ -230,11 +241,7 @@ data class UiState(
 ) {
     /** True when text should appear at once and nothing should blink, bob or wipe. */
     val reduceMotion: Boolean
-        get() = when (settings.motion) {
-            Motion.AUTO -> systemReducedMotion
-            Motion.FULL -> false
-            Motion.LESS -> true
-        }
+        get() = settings.reduceMotion(systemReducedMotion)
 
     /** The apps ITEMS lists: hidden ones only while [showHidden] is on. */
     val bagApps: List<AppEntry>
@@ -297,8 +304,15 @@ sealed interface UiEvent {
     data class Cast(val spell: Spell) : UiEvent
     data class SetPalette(val palette: WindowPalette) : UiEvent
     data class SetCrt(val on: Boolean) : UiEvent
+    data class SetLand(val land: Land) : UiEvent
     data class SetSky(val sky: Sky) : UiEvent
     data class SetWeather(val on: Boolean) : UiEvent
+
+    /** Android's preview of the live wallpaper, from which it can go on the lock screen. */
+    data object UseLiveWallpaper : UiEvent
+
+    /** A picture of the scenery, as it is now, on the lock screen. */
+    data object UseLockPicture : UiEvent
     data class SetSound(val on: Boolean) : UiEvent
     data class SetHaptics(val on: Boolean) : UiEvent
     data class SetSingleTap(val on: Boolean) : UiEvent
@@ -376,6 +390,7 @@ sealed interface Effect {
     data object OpenNotificationAccess : Effect
     data object OpenHomeSettings : Effect
     data class OpenQuest(val eventId: Long?) : Effect
+    data object OpenLiveWallpaper : Effect
     data object OpenClock : Effect
     data object OpenBattery : Effect
     data object ExpandNotifications : Effect

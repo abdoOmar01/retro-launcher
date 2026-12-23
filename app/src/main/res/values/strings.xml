@@ -4,4 +4,6 @@
     <string name="gold_listener_label">Pocket Quest GOLD and LETTERS</string>
     <string name="lock_service_label">Pocket Quest double tap to lock</string>
     <string name="lock_service_description">Lets Pocket Quest lock the screen when you double tap an empty part of its home screen. It reads nothing on the screen and receives no events.</string>
+    <string name="sky_wallpaper_label">Pocket Quest scene</string>
+    <string name="sky_wallpaper_description">The scene you chose in EQUIP, with the sun, the moon and the clouds. It follows the time of day.</string>
 </resources>

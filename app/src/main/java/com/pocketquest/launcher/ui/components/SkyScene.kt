@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.Lightning
 import com.pocketquest.launcher.model.Moon
 import com.pocketquest.launcher.model.MoonPhase
@@ -76,7 +79,7 @@ private val clouds: List<Cloud> = listOf(
 )
 
 /** Colors of one [SkyPhase]: the sky gradient, the two mountain ridges and how bright the stars are. */
-private class SkyLook(val top: Color, val mid: Color, val bottom: Color, val far: Color, val near: Color, val stars: Float)
+internal class SkyLook(val top: Color, val mid: Color, val bottom: Color, val far: Color, val near: Color, val stars: Float)
 
 private val looks: Map<SkyPhase, SkyLook> = mapOf(
     SkyPhase.NIGHT to SkyLook(Retro.SkyTop, Retro.SkyMid, Retro.SkyBottom, Retro.MountainFar, Retro.MountainNear, 1f),
@@ -113,21 +116,23 @@ fun currentMoon(key: Any? = Unit): MoonPhase {
 /** The minute of the day now, checked every 20 seconds (once, in a still frame). */
 @Composable
 private fun currentMinute(): Int {
-    fun now() = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
     val fixed = LocalSkyMinute.current
     val still = LocalStillFrame.current
-    val minute by produceState(fixed ?: now(), fixed, still) {
-        value = fixed ?: now()
+    val minute by produceState(fixed ?: minuteNow(), fixed, still) {
+        value = fixed ?: minuteNow()
         while (fixed == null && !still) {
             delay(20_000)
-            value = now()
+            value = minuteNow()
         }
     }
     return minute
 }
 
+/** The size of the world's pixels, in dp. */
+internal const val BLOCK = 3f
+
 /** The scenery's own clock starts here, where the clouds stand nicely. Still frames stay on it. */
-private const val START_MILLIS = 40_000L
+internal const val START_MILLIS = 40_000L
 private const val TICK_MILLIS = 40L
 
 /**
@@ -152,51 +157,96 @@ private fun sceneClock(moving: Boolean): () -> Long {
     return { time.longValue }
 }
 
+/** What the scenery shows for a minute: the [land], the light, the weather. Only the movement is left out. */
+class SkyView internal constructor(
+    internal val land: Land,
+    internal val moment: SkyMoment,
+    internal val look: SkyLook,
+    internal val moon: MoonPhase,
+    internal val kind: WeatherKind,
+    internal val windKmh: Int,
+) {
+    /** The part of the day this looks most like. */
+    val phase: SkyPhase get() = if (moment.mix >= 0.5f) moment.to else moment.from
+
+    /** The sky's colors from top to bottom, as ARGB. */
+    val skyColors: List<Int> get() = listOf(look.top, look.mid, look.bottom).map { it.toArgb() }
+}
+
+/**
+ * The view at [minute] of the day, [now] in milliseconds, which tells how old the [weather] report is.
+ * [alwaysNight] keeps a clear, starry night.
+ */
+fun skyView(land: Land, alwaysNight: Boolean, weather: Weather?, minute: Int, now: Long, moon: MoonPhase = Moon.at(now)): SkyView {
+    val moment = if (alwaysNight) SkyClock.NIGHT else SkyClock.at(minute, weather?.sunrise, weather?.sunset)
+    val kind = weather?.takeIf { !alwaysNight }?.kindAt(now) ?: WeatherKind.CLEAR
+    val clear = blend(looks.getValue(moment.from), looks.getValue(moment.to), moment.mix)
+    val look = if (kind.gloom == 0f) clear else blend(clear, blend(greyNight, greyDay, moment.light), kind.gloom)
+    return SkyView(land, moment, look, moon, kind, weather?.windKmh ?: 0)
+}
+
+/** The minute of the day on the phone's clock. */
+fun minuteNow(): Int = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+
 /**
  * The world behind the windows: the sky at this time of day, the sun or the moon on its way
- * across (in its real shape), the [weather] and three ridges of mountains. When [moving] the clouds and the
+ * across (in its real shape), the [weather] and the [land] in three layers. When [moving] the clouds and the
  * land go by, nearer things faster. [alwaysNight] keeps a clear, starry night.
  */
 @Composable
-fun SkyBackground(alwaysNight: Boolean, weather: Weather?, moving: Boolean, modifier: Modifier = Modifier) {
+fun SkyBackground(alwaysNight: Boolean, weather: Weather?, moving: Boolean, modifier: Modifier = Modifier, land: Land = Land.PEAKS) {
     val minute = currentMinute()
-    val moment = if (alwaysNight) SkyClock.NIGHT else SkyClock.at(minute, weather?.sunrise, weather?.sunset)
-    // Read again each minute, so an old report clears up by itself.
-    val kind = remember(minute, weather, alwaysNight) {
-        weather?.takeIf { !alwaysNight }?.kindAt(System.currentTimeMillis()) ?: WeatherKind.CLEAR
-    }
-    val look = remember(moment, kind) {
-        val clear = blend(looks.getValue(moment.from), looks.getValue(moment.to), moment.mix)
-        if (kind.gloom == 0f) clear else blend(clear, blend(greyNight, greyDay, moment.light), kind.gloom)
-    }
     val moon = currentMoon(minute)
+    // Made again each minute, so an old report clears up by itself.
+    val view = remember(land, alwaysNight, weather, minute, moon) { skyView(land, alwaysNight, weather, minute, System.currentTimeMillis(), moon) }
     val time = sceneClock(moving)
     // A layer of its own: only the scenery is drawn again when it moves, not the windows.
-    Canvas(modifier.fillMaxSize().graphicsLayer()) {
-        Scene(this, look, moment, moon, kind, weather?.windKmh ?: 0, time(), twinkling = moving).draw()
-    }
+    Canvas(modifier.fillMaxSize().graphicsLayer()) { drawScenery(view, time(), twinkling = moving) }
 }
 
+/** A small still of [land] on a clear morning, to choose it by. */
+@Composable
+fun LandPreview(land: Land, modifier: Modifier = Modifier) {
+    val view = remember(land) { skyView(land, alwaysNight = false, weather = null, minute = 9 * 60, now = 0) }
+    Canvas(modifier.clipToBounds()) { drawScenery(view, START_MILLIS, twinkling = false, zoom = PREVIEW_ZOOM) }
+}
+
+private const val PREVIEW_ZOOM = 0.33f
+
+/**
+ * Draws [view] as it is after [millis] of movement. [zoom] makes the world's pixels bigger or smaller.
+ * With [open] nothing covers the sky, so the land keeps its full height on low screens too.
+ */
+fun DrawScope.drawScenery(view: SkyView, millis: Long, twinkling: Boolean, zoom: Float = 1f, open: Boolean = false) =
+    Scene(this, view, millis, twinkling, zoom, open).draw()
+
 /** One picture of the scenery. Distances are in blocks (3dp) unless they say dp. */
-private class Scene(
-    private val to: DrawScope,
-    private val look: SkyLook,
-    private val moment: SkyMoment,
-    private val moon: MoonPhase,
-    private val kind: WeatherKind,
-    windKmh: Int,
-    private val millis: Long,
-    private val twinkling: Boolean,
+internal class Scene(
+    val to: DrawScope,
+    val view: SkyView,
+    val millis: Long,
+    val twinkling: Boolean,
+    zoom: Float,
+    open: Boolean,
 ) {
-    private val px = to.density
-    private val block = BLOCK * px
-    private val width = to.size.width
-    private val height = to.size.height
+    val look = view.look
+    val moment = view.moment
+    private val moon = view.moon
+    private val kind = view.kind
+
+    /** A dp of the scenery's world, in screen pixels. */
+    private val px = to.density * zoom
+    val block = BLOCK * px
+    val width = to.size.width
+    val height = to.size.height
     private val seconds = millis / 1000.0
 
     /** Lower screens show less sky, and nearer the bottom: the land and the sun's path shrink to fit it. */
-    private val scale = ((height / px - 484f) / 360f).coerceIn(0.6f, 1f)
-    private val wind = windKmh.coerceIn(0, 60)
+    val scale = if (open) 1f else ((height / px - 484f) / 360f).coerceIn(0.6f, 1f)
+    private val wind = view.windKmh.coerceIn(0, 60)
+
+    /** How far a layer that passes at [dpPerSecond] has gone by now, in screen pixels. */
+    fun scrolled(dpPerSecond: Int): Double = floor(seconds * dpPerSecond) * px
 
     fun draw() {
         val flash = kind == WeatherKind.STORM && twinkling && Lightning.flashes(millis)
@@ -206,11 +256,8 @@ private class Scene(
         moment.sun?.let { body(it, isSun = true) }
         clouds()
         if (flash) bolt()
-        // Parallax: the nearer the mountains, the faster they pass.
-        ridge(lerp(look.far, look.bottom, 0.45f), dpPerSecond = 3) { x -> 63 + 8 * sin(x / 13.0 + 2) + 4 * sin(x / 5.1) }
-        ridge(look.far, dpPerSecond = 8) { x -> 54 + 11 * sin(x / 9.0) + 4 * sin(x / 3.7) }
-        if (kind == WeatherKind.FOG) fog(bank = 0)
-        ridge(look.near, dpPerSecond = 18) { x -> 46 + 8 * sin(x / 6.0 + 1) + 4 * sin(x / 2.3) }
+        // Parallax: the nearer the land, the faster it passes.
+        drawLand(between = { if (kind == WeatherKind.FOG) fog(bank = 0) })
         when (kind) {
             WeatherKind.FOG -> { fog(bank = 1); fog(bank = 2) }
             WeatherKind.SNOW -> snow()
@@ -231,15 +278,16 @@ private class Scene(
         }
     }
 
+    /** Where the sun or the moon is from side to side, on a whole block like everything else in this world. */
+    fun bodyX(): Float = floor(width * (0.04f + 0.92f * (moment.sun ?: moment.moon ?: 0f)) / block) * block
+
     /**
      * The sun or moon, [way] from the left horizon to the right one. Its top fits the strip of
      * sky between NEXT QUEST and the guide box; at both ends it sinks behind the ridges.
      */
     private fun body(way: Float, isSun: Boolean) {
-        val x = width * (0.04f + 0.92f * way)
         val up = (50 + 36 * sin(PI * way).pow(0.75)) * scale
-        // On whole blocks, like everything else in this world.
-        val center = Offset(floor(x / block) * block, height - up.roundToInt() * block)
+        val center = Offset(bodyX(), height - up.roundToInt() * block)
         val seen = (1f - kind.gloom * 1.05f).coerceAtLeast(0f)
         if (isSun) {
             val color = lerp(Color(0xFFF8A040), Retro.Gold, moment.mix.takeIf { moment.to == SkyPhase.DAY && moment.from != SkyPhase.DAY } ?: 1f).copy(alpha = seen)
@@ -310,18 +358,6 @@ private class Scene(
         }
     }
 
-    /** Mountains [profile] blocks high at each column, scrolling by without end. */
-    private inline fun ridge(color: Color, dpPerSecond: Int, profile: (Double) -> Double) {
-        val scrolled = floor(seconds * dpPerSecond) * px
-        val first = floor(scrolled / block)
-        val columns = (width / block).toInt() + 2
-        for (i in 0 until columns) {
-            val column = first + i
-            val top = height - (profile(column) * scale).roundToInt() * block
-            if (top < height) to.drawRect(color, Offset((column * block - scrolled).toFloat(), top), Size(block + 0.5f, height - top))
-        }
-    }
-
     private fun rain() {
         val color = lerp(Color(0xFF9CC0F0), Color(0xFFE4F0FF), moment.light).copy(alpha = if (kind == WeatherKind.DRIZZLE) 0.45f else 0.6f)
         val long = (if (kind == WeatherKind.DRIZZLE) 5 else 9) * px
@@ -380,9 +416,6 @@ private class Scene(
     private fun Float.snapped() = floor(this / px) * px
 
     private companion object {
-        /** The size of the world's pixels, in dp. */
-        const val BLOCK = 3f
-
         /** Room for the widest cloud, in blocks. */
         const val CLOUD_WIDTH = 34
 

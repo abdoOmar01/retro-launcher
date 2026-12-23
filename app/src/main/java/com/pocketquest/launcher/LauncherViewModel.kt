@@ -34,6 +34,7 @@ import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.ItemAction
+import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.Letter
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Menu
@@ -55,6 +56,9 @@ import com.pocketquest.launcher.model.WeatherReport
 import com.pocketquest.launcher.model.WidgetChoice
 import com.pocketquest.launcher.model.WidgetGrid
 import com.pocketquest.launcher.pixel.IconRepository
+import com.pocketquest.launcher.wallpaper.LivePlace
+import com.pocketquest.launcher.wallpaper.LockPicture
+import com.pocketquest.launcher.wallpaper.SkyWallpaperService
 import com.pocketquest.launcher.widgets.WidgetHost
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -127,6 +131,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Android's location prompt is up because the player turned WEATHER on. */
     private var askedForWeather = false
 
+    /** Puts a picture on the lock screen, and where the live wallpaper is; tests bring their own. */
+    internal var setLockPicture: suspend (Settings, Weather?) -> Boolean = LockPicture(application)::set
+    internal var livePlace: () -> LivePlace = { SkyWallpaperService.place(application) }
+    private var lockPictureJob: Job? = null
+    private var liveGuideShowing = false
+
+    /** Android's wallpaper preview is open: look at what came of it once the player is back. */
+    private var previewedWallpaper = false
+
     init {
         val installed = apps.changes().map { apps.load() }.flowOn(Dispatchers.IO)
         viewModelScope.launch {
@@ -195,6 +208,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // Back from Android's home-app picker or an app update: the skills may have changed.
         if (_state.value.menu == Menu.MAGIC) refreshSkills()
         refreshHomeApp()
+        if (previewedWallpaper) {
+            previewedWallpaper = false
+            tellLivePlace()
+        }
         viewModelScope.launch { refreshQuest() }
         refreshBard()
         if (notificationAccessEnabled(context)) {
@@ -325,10 +342,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             ) { it.copy(searchKeyboard = event.on) }
             is UiEvent.Cast -> cast(event.spell)
             is UiEvent.SetPalette -> changeSettings("Equipped ${event.palette.label} windows.") { it.copy(palette = event.palette) }
+            is UiEvent.SetLand -> changeSettings(landLine(event.land)) { it.copy(land = event.land) }
             is UiEvent.SetSky -> changeSettings(
                 if (event.sky == Sky.TIME) "The sky now follows the time of day." else "Eternal night it is.",
             ) { it.copy(sky = event.sky) }
             is UiEvent.SetWeather -> setWeather(event.on)
+            UiEvent.UseLiveWallpaper -> useLiveWallpaper()
+            UiEvent.UseLockPicture -> useLockPicture()
             is UiEvent.SetCrt -> changeSettings("CRT filter ${onOff(event.on)}.") { it.copy(crt = event.on) }
             is UiEvent.SetSound -> changeSettings("Sound ${onOff(event.on)}.") { it.copy(sound = event.on) }
             is UiEvent.SetHaptics -> changeSettings("Haptics ${onOff(event.on)}.") { it.copy(haptics = event.on) }
@@ -1073,6 +1093,77 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return kept
     }
 
+    // ---- Scenery ----------------------------------------------------------------------------
+
+    private fun landLine(land: Land) = when (land) {
+        Land.PEAKS -> "You make camp below the peaks."
+        Land.SEA -> "You hear waves. A sail passes in the distance."
+        Land.DESERT -> "Sand, wherever you look. Bring water."
+        Land.FOREST -> "You walk among the pines."
+        Land.TOWN -> "You reach a town. The inn has a free bed."
+    }
+
+    // ---- Lock screen -----------------------------------------------------------------------
+
+    private fun useLiveWallpaper() {
+        if (liveGuideShowing) {
+            // A second tap: the player already knows the drill.
+            openLiveWallpaper()
+            return
+        }
+        sfx(Sfx.SELECT)
+        sayPages(
+            listOf(
+                "Android shows a preview next. Tap Set wallpaper there.",
+                "If it asks where, pick the lock screen.",
+                "Tap this box to open the preview.",
+            ),
+            then = ::openLiveWallpaper,
+        )
+        liveGuideShowing = true
+    }
+
+    private fun openLiveWallpaper() {
+        sfx(Sfx.SELECT)
+        say("Does it look good on the lock screen?")
+        previewedWallpaper = true
+        send(Effect.OpenLiveWallpaper)
+    }
+
+    /** No app on this phone shows live wallpapers. */
+    fun onNoLiveWallpaper() {
+        previewedWallpaper = false
+        sfx(Sfx.CANCEL)
+        say("This phone has no live wallpapers. Try STILL.")
+    }
+
+    private fun tellLivePlace() {
+        viewModelScope.launch {
+            // Android needs a moment to put it up.
+            delay(LIVE_SETTLE_MILLIS)
+            val place = withContext(Dispatchers.IO) { runCatching(livePlace).getOrDefault(LivePlace.NOWHERE) }
+            // Only while the player is still where they asked for it.
+            if (_state.value.menu != Menu.EQUIP) return@launch
+            when (place) {
+                LivePlace.LOCK_SCREEN -> say("Your land lives on the lock screen now.")
+                LivePlace.HOME_ONLY -> say("It is behind PORTAL, not on the lock screen. Try STILL.")
+                LivePlace.NOWHERE -> say("The lock screen stays as it was.")
+            }
+        }
+    }
+
+    private fun useLockPicture() {
+        if (lockPictureJob?.isActive == true) return
+        sfx(Sfx.SELECT)
+        say("Painting your land...")
+        lockPictureJob = viewModelScope.launch {
+            val s = _state.value
+            val done = setLockPicture(s.settings, s.weather)
+            if (_state.value.menu != Menu.EQUIP) return@launch
+            say(if (done) "On your lock screen now. Tap STILL again to repaint it." else "This phone won't let me paint its lock screen.")
+        }
+    }
+
     // ---- Weather ----------------------------------------------------------------------------
 
     private fun setWeather(on: Boolean) {
@@ -1174,12 +1265,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         pages = emptyList()
         afterPages = null
         goldGuideShowing = false
+        liveGuideShowing = false
         _state.update { it.copy(message = text, dialogueContinues = false) }
     }
 
     private fun sayPages(list: List<String>, then: (() -> Unit)?) {
         showingGreeting = false
         goldGuideShowing = false
+        liveGuideShowing = false
         pages = list
         page = 0
         afterPages = then
@@ -1268,6 +1361,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private companion object {
         const val WIPE_MILLIS = 420L
+
+        /** After Android's wallpaper preview, wait this long before looking what is up. */
+        const val LIVE_SETTLE_MILLIS = 1_500L
 
         /** After asking for the weather, wait this long before asking again by itself. */
         const val WEATHER_RETRY_MILLIS = 5 * 60_000L

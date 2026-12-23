@@ -30,6 +30,7 @@ import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.ItemAction
+import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.PlacedWidget
@@ -47,6 +48,7 @@ import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WeatherReport
 import com.pocketquest.launcher.model.WidgetChoice
 import com.pocketquest.launcher.model.WindowPalette
+import com.pocketquest.launcher.wallpaper.LivePlace
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -300,6 +302,91 @@ class LauncherViewModelTest {
         assertTrue(vm.state.value.settings.weather)
         vm.onEvent(UiEvent.SetWeather(false))
         finishSaves()
+    }
+
+    // ---- Scenery and lock screen ----
+
+    /** A loaded ViewModel with EQUIP open, and the effects it sends. */
+    private fun equipVm(effects: MutableList<Effect> = mutableListOf()) = newVm().also { vm ->
+        vm.waitFor("loading") { !it.loading }
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
+    }
+
+    @Test fun `every scene has its own line and the choice is saved`() {
+        val vm = equipVm()
+        val lines = Land.entries.map { land ->
+            vm.onEvent(UiEvent.SetLand(land))
+            assertEquals(land, vm.state.value.settings.land)
+            vm.state.value.message
+        }
+        assertEquals(Land.entries.size, lines.toSet().size)
+        newVm().waitFor("the saved scene") { it.settings.land == Land.entries.last() }
+        vm.onEvent(UiEvent.SetLand(Land.PEAKS))
+    }
+
+    @Test fun `STILL paints the scenery that shows and says how it went`() {
+        val vm = equipVm()
+        val painted = mutableListOf<Settings>()
+        var works = true
+        vm.setLockPicture = { settings, _ -> painted += settings; works }
+        vm.onEvent(UiEvent.SetLand(Land.DESERT))
+        vm.onEvent(UiEvent.UseLockPicture)
+        vm.waitFor("the picture") { it.message == "On your lock screen now. Tap STILL again to repaint it." }
+        assertEquals(listOf(Land.DESERT), painted.map { it.land })
+
+        works = false
+        vm.onEvent(UiEvent.UseLockPicture)
+        vm.waitFor("the refusal") { it.message == "This phone won't let me paint its lock screen." }
+        vm.onEvent(UiEvent.SetLand(Land.PEAKS))
+    }
+
+    @Test fun `LIVE explains itself, opens Android's preview and says where it ended up`() {
+        val effects = mutableListOf<Effect>()
+        val vm = equipVm(effects)
+        var place = LivePlace.LOCK_SCREEN
+        vm.livePlace = { place }
+        vm.onEvent(UiEvent.UseLiveWallpaper)
+        repeat(2) {
+            assertTrue(vm.state.value.message, vm.state.value.dialogueContinues && vm.state.value.message.length <= 58)
+            vm.onEvent(UiEvent.AdvanceDialogue)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(effects.isEmpty())
+        vm.onEvent(UiEvent.AdvanceDialogue)
+        vm.waitFor("the preview") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.OpenLiveWallpaper), effects)
+
+        /** Back from the preview; the look waits a moment. */
+        fun back() {
+            vm.onResume()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        }
+        back()
+        vm.waitFor("the lock screen") { it.message == "Your land lives on the lock screen now." }
+
+        place = LivePlace.HOME_ONLY
+        vm.onEvent(UiEvent.UseLiveWallpaper)
+        vm.onEvent(UiEvent.UseLiveWallpaper) // a second tap skips the explanation
+        vm.waitFor("the preview again") { effects.size == 2 }
+        back()
+        vm.waitFor("the hint") { it.message.endsWith("Try STILL.") }
+
+        // Coming back later from somewhere else says nothing about it.
+        vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
+        val before = vm.state.value.message
+        back()
+        assertEquals(before, vm.state.value.message)
+    }
+
+    @Test fun `LIVE points to STILL on a phone without live wallpapers`() {
+        val vm = equipVm()
+        vm.livePlace = { throw AssertionError("nothing to look for") }
+        vm.onEvent(UiEvent.UseLiveWallpaper)
+        vm.onEvent(UiEvent.UseLiveWallpaper)
+        vm.onNoLiveWallpaper()
+        vm.onResume()
+        assertEquals("This phone has no live wallpapers. Try STILL.", vm.state.value.message)
     }
 
     @Test fun `GOLD guide pages through the unlock steps, then opens the settings`() {
