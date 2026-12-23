@@ -43,6 +43,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
@@ -1165,5 +1166,46 @@ class ScreensTest {
             listOf(UiEvent.TapItem(Fixtures.app("Notes")), UiEvent.Act(com.pocketquest.launcher.model.ItemAction.EQUIP, Fixtures.app("Music")), UiEvent.Back),
             events,
         )
+    }
+
+    // ---- Arabic ----
+
+    private val arabicNames = listOf("مثاني", "القرآن الكريم", "Claude", "واتساب", "الإعدادات", "خرائط", "الصور", "تقويم أم القرى")
+    private val arabicApps = arabicNames.mapIndexed { i, name -> Fixtures.apps[i].copy(label = name) }
+    private val arabic = base.copy(apps = arabicApps, party = arabicApps.take(4), message = "القرآن الكريم, LV 2. Tap again to use.")
+
+    @Test fun arabicParty() {
+        show(arabic)
+        rule.onNodeWithText("مثاني").assertIsDisplayed()
+        snap("140-arabic-party")
+    }
+
+    @Test fun arabicPartyOfSix() {
+        show(arabic.copy(party = arabicApps.take(6), settings = base.settings.copy(partySize = 6)))
+        snap("141-arabic-six")
+    }
+
+    @Test fun arabicPartyOfEight() {
+        show(arabic.copy(party = arabicApps, settings = base.settings.copy(partySize = 8)))
+        snap("142-arabic-eight")
+    }
+
+    @Test fun arabicItems() {
+        show(arabic.copy(menu = Menu.ITEMS, pouches = listOf(Pouch(1, "سفر", setOf(arabicApps[5].key)), Pouch(2, "ألعاب", emptySet()))))
+        snap("143-arabic-items")
+    }
+
+    @Test fun arabicSearch() {
+        show(arabic.copy(menu = Menu.ITEMS, query = "القر"))
+        rule.onNodeWithContentDescription("Find item").performTextInput("آ")
+        assertEquals(listOf<UiEvent>(UiEvent.Query("آالقر")), events.filterIsInstance<UiEvent.Query>())
+        snap("144-arabic-search")
+    }
+
+    @Test fun arabicLetters() {
+        val text = "السلام عليكم! هل نلتقي اليوم الساعة 5:30 مساءً في المقهى القديم؟ أحضر معك الكتاب من فضلك."
+        val chat = mail.first { it.key == "chat" }.copy(title = "محمد أحمد", text = text, preview = text)
+        show(letters.copy(letters = listOf(chat) + mail.filter { it.key != "chat" }, letterCursor = "chat"))
+        snap("145-arabic-letters")
     }
 }

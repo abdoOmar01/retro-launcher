@@ -63,6 +63,7 @@ import com.pocketquest.launcher.ui.components.SpriteImage
 import com.pocketquest.launcher.ui.components.Txt
 import com.pocketquest.launcher.ui.components.inset
 import com.pocketquest.launcher.ui.components.retroClick
+import com.pocketquest.launcher.ui.theme.Arabic
 import com.pocketquest.launcher.ui.theme.Retro
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -217,6 +218,7 @@ private fun ColumnScope.ReplyEditor(reply: Reply, letter: Letter, state: UiState
                 },
                 maxLines = 3,
                 textStyle = Retro.body(22.sp),
+                visualTransformation = Arabic.whileTyping,
                 cursorBrush = SolidColor(Retro.Gold),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onEvent(UiEvent.SendReply) }),
