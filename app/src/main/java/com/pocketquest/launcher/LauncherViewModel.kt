@@ -19,6 +19,7 @@ import com.pocketquest.launcher.hud.GoldCounter
 import com.pocketquest.launcher.hud.GoldListenerService
 import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.hud.Torch
+import com.pocketquest.launcher.hud.WeatherKeeper
 import com.pocketquest.launcher.hud.WeatherSource
 import com.pocketquest.launcher.hud.batteryFlow
 import com.pocketquest.launcher.hud.hasPermission
@@ -123,10 +124,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var skillsJob: Job? = null
     private var bardJob: Job? = null
 
-    /** Where the weather comes from; tests bring their own. */
-    internal var readWeather: suspend () -> WeatherReport = WeatherSource(application)::read
+    internal val weatherKeeper = WeatherKeeper(application, store)
     private var weatherJob: Job? = null
-    private var weatherTriedAt = 0L
 
     /** Android's location prompt is up because the player turned WEATHER on. */
     private var askedForWeather = false
@@ -164,7 +163,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         actionTarget = s.actionTarget?.let { byKey[it.key] },
                         widgets = firstWidgets ?: s.widgets,
                         pouches = if (s.loading) snap.pouches else s.pouches,
-                        weather = if (s.loading) snap.weather.takeIf { snap.settings.weather } else s.weather,
+                        // The live wallpaper saves reports too.
+                        weather = snap.weather.takeIf { snap.settings.weather },
                     )
                 }
                 refreshBard()
@@ -190,6 +190,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (open) GoldListenerService.changes.collect { showLetters(withContext(Dispatchers.IO) { GoldListenerService.letters() }) }
             }
         }
+        viewModelScope.launch { SkyWallpaperService.lastRun.collect { run -> _state.update { it.copy(liveRun = run) } } }
         viewModelScope.launch { torch.on.collect { on -> _state.update { it.copy(torchOn = on) } } }
         viewModelScope.launch {
             while (isActive) {
@@ -241,7 +242,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (askedForWeather) {
             askedForWeather = false
             if (hasPermission(context, WeatherSource.PERMISSION)) {
-                refreshWeather(announce = true)
+                refreshWeather()
             } else {
                 changeSettings("No location, no weather. Android's App info can allow it.") { it.copy(weather = false) }
             }
@@ -251,14 +252,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Keeps the weather fresh. Runs only while the launcher is on screen, so nothing is asked in the background. */
     suspend fun keepWeather() {
         state.first { !it.loading }
-        while (true) {
-            val s = _state.value
-            val now = System.currentTimeMillis()
-            val due = s.weather?.isDue(now) ?: true
-            val rested = now - weatherTriedAt !in 0 until WEATHER_RETRY_MILLIS
-            if (s.settings.weather && due && rested && hasPermission(context, WeatherSource.PERMISSION)) refreshWeather(announce = false)
-            delay(60_000)
-        }
+        weatherKeeper.keep()
     }
 
     fun onLaunchFailed(app: AppEntry) {
@@ -1171,12 +1165,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             weatherJob?.cancel()
             askedForWeather = false
             changeSettings("The sky is clear again. Nothing goes online.") { it.copy(weather = false) }
-            keepReport(null)
+            _state.update { it.copy(weather = null) }
             return
         }
         changeSettings("You look up at the sky...") { it.copy(weather = true) }
         if (hasPermission(context, WeatherSource.PERMISSION)) {
-            refreshWeather(announce = true)
+            refreshWeather()
         } else {
             askedForWeather = true
             say("Allow approximate location, so the sky can match yours.")
@@ -1184,17 +1178,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** With [announce] the guide says how it went; otherwise a failure just keeps the last report. */
-    private fun refreshWeather(announce: Boolean) {
+    /** Asks for the weather now, and the guide says how it went. */
+    private fun refreshWeather() {
         weatherJob?.cancel()
-        weatherTriedAt = System.currentTimeMillis()
         weatherJob = viewModelScope.launch {
-            val report = readWeather()
+            val report = weatherKeeper.refresh()
             // Turned off meanwhile.
             if (!_state.value.settings.weather) return@launch
-            if (report is WeatherReport.Known) keepReport(report.weather)
+            if (report is WeatherReport.Known) _state.update { it.copy(weather = report.weather) }
             // Only while the player is still where they turned it on.
-            if (announce && _state.value.menu == Menu.EQUIP) {
+            if (_state.value.menu == Menu.EQUIP) {
                 say(
                     when (report) {
                         is WeatherReport.Known -> weatherLine(report.weather.kind)
@@ -1204,11 +1197,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
-    }
-
-    private fun keepReport(weather: Weather?) {
-        _state.update { it.copy(weather = weather) }
-        viewModelScope.launch { store.saveWeather(weather) }
     }
 
     private fun weatherLine(kind: WeatherKind) = when (kind) {
@@ -1364,8 +1352,5 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         /** After Android's wallpaper preview, wait this long before looking what is up. */
         const val LIVE_SETTLE_MILLIS = 1_500L
-
-        /** After asking for the weather, wait this long before asking again by itself. */
-        const val WEATHER_RETRY_MILLIS = 5 * 60_000L
     }
 }

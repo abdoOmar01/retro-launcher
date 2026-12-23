@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Motion
+import com.pocketquest.launcher.model.Place
 import com.pocketquest.launcher.model.PlacedWidget
 import com.pocketquest.launcher.model.Pouch
 import com.pocketquest.launcher.model.Settings
@@ -40,6 +41,7 @@ class SettingsStore(private val context: Context) {
         val sky = stringPreferencesKey("sky")
         val weather = booleanPreferencesKey("weather")
         val weatherReport = stringPreferencesKey("weather_report")
+        val weatherPlace = stringPreferencesKey("weather_place")
         val partySize = intPreferencesKey("party_size")
         val doubleTapLock = booleanPreferencesKey("double_tap_lock")
         val bard = booleanPreferencesKey("bard")
@@ -72,6 +74,8 @@ class SettingsStore(private val context: Context) {
         val pouches: List<Pouch> = emptyList(),
         /** The last weather report, however old. */
         val weather: Weather? = null,
+        /** Roughly where that report was for. */
+        val place: Place? = null,
     )
 
     val snapshots: Flow<Snapshot> = context.dataStore.data.map { p -> p.toSnapshot() }
@@ -105,6 +109,7 @@ class SettingsStore(private val context: Context) {
         widgets = decodeWidgets(this[Keys.widgets].orEmpty()),
         pouches = decodePouches(this[Keys.pouches].orEmpty()),
         weather = decodeWeather(this[Keys.weatherReport].orEmpty()),
+        place = decodePlace(this[Keys.weatherPlace].orEmpty()),
     )
 
     suspend fun update(transform: (Settings) -> Settings) {
@@ -123,6 +128,10 @@ class SettingsStore(private val context: Context) {
             p[Keys.land] = next.land.name
             p[Keys.sky] = next.sky.name
             p[Keys.weather] = next.weather
+            if (!next.weather) {
+                p.remove(Keys.weatherReport)
+                p.remove(Keys.weatherPlace)
+            }
             p[Keys.partySize] = next.partySize
             p[Keys.doubleTapLock] = next.doubleTapLock
             p[Keys.bard] = next.bard
@@ -148,10 +157,12 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.pouches] = encodePouches(pouches) }
     }
 
-    /** Null forgets the last report. */
-    suspend fun saveWeather(weather: Weather?) {
+    /** Keeps the last report and, if known, its [place]. Turning WEATHER off forgets both, and nothing is saved while it is off. */
+    suspend fun saveWeather(weather: Weather, place: Place?) {
         context.dataStore.edit { p ->
-            if (weather == null) p.remove(Keys.weatherReport) else p[Keys.weatherReport] = encodeWeather(weather)
+            if (p[Keys.weather] != true) return@edit
+            p[Keys.weatherReport] = encodeWeather(weather)
+            if (place != null) p[Keys.weatherPlace] = encodePlace(place)
         }
     }
 
@@ -246,6 +257,13 @@ class SettingsStore(private val context: Context) {
                 sunset = p[3].toIntOrNull(),
                 fetchedAt = p[4].toLongOrNull() ?: return null,
             )
+        }
+
+        fun encodePlace(place: Place): String = "${place.latitudeTenths}\t${place.longitudeTenths}"
+
+        fun decodePlace(text: String): Place? {
+            val p = text.split('\t').map { it.toIntOrNull() ?: return null }
+            return if (p.size == 2) Place(p[0], p[1]) else null
         }
 
         fun encodeLog(log: List<LogEntry>): String =

@@ -1,5 +1,7 @@
 package com.pocketquest.launcher.model
 
+import kotlin.math.roundToInt
+
 /**
  * What falls from the sky, or hides it. [clouds] is how many drift by, [gloom] how far the
  * sky turns grey (0 to 1) and [drops] how many raindrops or snowflakes are in the air.
@@ -57,11 +59,18 @@ data class Weather(
     }
 }
 
+/** Roughly where the phone is, in tenths of a degree: about 10 km. Nothing finer is kept or sent. */
+data class Place(val latitudeTenths: Int, val longitudeTenths: Int) {
+    companion object {
+        fun near(latitude: Double, longitude: Double) = Place((latitude * 10).roundToInt(), (longitude * 10).roundToInt())
+    }
+}
+
 /** What came of asking for the weather. */
 sealed interface WeatherReport {
-    data class Known(val weather: Weather) : WeatherReport
+    data class Known(val weather: Weather, val place: Place? = null) : WeatherReport
 
-    /** The phone doesn't know where it is; most often its location is off. */
+    /** The phone doesn't know where it is, and has not known since WEATHER was turned on; most often its location is off. */
     data object NoPlace : WeatherReport
 
     /** No connection, or no sensible answer. */

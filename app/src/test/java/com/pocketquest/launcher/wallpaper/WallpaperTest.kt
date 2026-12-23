@@ -1,14 +1,17 @@
 package com.pocketquest.launcher.wallpaper
 
 import android.app.Application
+import android.app.KeyguardManager
 import android.app.WallpaperManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Looper
+import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
 import androidx.test.core.app.ApplicationProvider
 import com.pocketquest.launcher.model.Land
+import com.pocketquest.launcher.model.LiveRun
 import com.pocketquest.launcher.model.MoonPhase
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.Sky
@@ -27,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,7 +111,7 @@ class WallpaperTest {
     /** The engine Android runs, as far as it goes without a real surface. */
     @Test fun `the engine reads the settings and gives Android the sky's colors`() {
         val service = Robolectric.buildService(SkyWallpaperService::class.java).create().get()
-        val engine = service.onCreateEngine()
+        val engine = service.SkyEngine(SkyWallpaperService.TestScreen { android.graphics.Canvas() })
         engine.onCreate(engine.surfaceHolder)
         assertNull(engine.onComputeColors())
         engine.onSurfaceChanged(engine.surfaceHolder, 0, 720, 1600)
@@ -123,9 +127,9 @@ class WallpaperTest {
         engine.onDestroy()
     }
 
-    private class Painted(val times: MutableList<Long> = mutableListOf(), var moves: Boolean = true, var rests: Boolean = false)
+    private class Painted(val times: MutableList<Long> = mutableListOf(), var moves: Boolean = true, var rests: Boolean = false, var tick: Long = SceneryLoop.TICK_MILLIS)
 
-    private fun loop(p: Painted) = SceneryLoop(scope, { p.moves }, { p.rests }, { millis, _ -> p.times += millis })
+    private fun loop(p: Painted) = SceneryLoop(scope, { p.moves }, { p.rests }, { p.tick }, { millis, _ -> p.times += millis })
 
     private fun pass(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
 
@@ -152,6 +156,133 @@ class WallpaperTest {
         loop(painted).restart()
         pass(300_000)
         assertEquals(1, painted.times.size)
+    }
+
+    @Test fun `it moves again by itself once nothing covers it`() {
+        val painted = Painted(rests = true)
+        val loop = loop(painted)
+        loop.restart()
+        pass(10_000)
+        assertEquals(1, painted.times.size)
+        painted.rests = false
+        pass(2_000)
+        assertTrue("${painted.times}", painted.times.size > 5)
+        assertTrue(painted.times.last() > START_MILLIS)
+        loop.stop()
+    }
+
+    @Test fun `it goes half as fast in battery saver, but it goes`() {
+        val painted = Painted(tick = SceneryLoop.SAVER_TICK_MILLIS)
+        val loop = loop(painted)
+        loop.restart()
+        pass(1_000)
+        assertEquals(6.0, painted.times.size.toDouble(), 1.0)
+        assertTrue(painted.times.last() >= START_MILLIS + 800)
+        loop.stop()
+    }
+
+    @Test fun `the scenery looks different a second later`() {
+        fun picture(millis: Long): Bitmap = Bitmap.createBitmap(360, 800, Bitmap.Config.ARGB_8888).also {
+            android.graphics.Canvas(it).paintWallpaper(viewNow(Settings(), weather = null), 360, 800, 1f, millis, moving = true)
+        }
+        assertTrue(picture(START_MILLIS).sameAs(picture(START_MILLIS)))
+        assertFalse(picture(START_MILLIS).sameAs(picture(START_MILLIS + 1_000)))
+    }
+
+    @Test fun `without a hardware canvas it takes a software one, and sticks to it`() {
+        val canvas = android.graphics.Canvas()
+        for (none in listOf<() -> android.graphics.Canvas?>({ null }, { throw IllegalStateException() })) {
+            var asked = 0
+            val source = CanvasSource({ asked++; none() }, { canvas })
+            assertSame(canvas, source.lock())
+            assertSame(canvas, source.lock())
+            assertEquals(1, asked)
+        }
+    }
+
+    @Test fun `a surface that is gone for a moment doesn't cost it the hardware canvas`() {
+        val hardware = android.graphics.Canvas()
+        var there = false
+        val source = CanvasSource({ hardware.takeIf { there } }, { null })
+        assertNull(source.lock())
+        there = true
+        assertSame(hardware, source.lock())
+    }
+
+    /** The whole engine on a pretend surface, as Android's preview, the lock screen and the home screen drive it. */
+    private fun engine(preview: Boolean = false, test: (SkyWallpaperService.SkyEngine, () -> Int) -> Unit) {
+        val service = Robolectric.buildService(SkyWallpaperService::class.java).create().get()
+        var pictures = 0
+        val engine = service.SkyEngine(
+            SkyWallpaperService.TestScreen(preview) {
+                pictures++
+                android.graphics.Canvas(Bitmap.createBitmap(72, 160, Bitmap.Config.ARGB_8888))
+            },
+        )
+        SkyWallpaperService.lastRun.value = null
+        try {
+            engine.onCreate(engine.surfaceHolder)
+            engine.onSurfaceChanged(engine.surfaceHolder, 0, 72, 160)
+            // DataStore reads on a thread of its own.
+            repeat(200) {
+                pass(1)
+                if (engine.onComputeColors() == null) Thread.sleep(10)
+            }
+            test(engine) { pictures }
+        } finally {
+            engine.onDestroy()
+            SkyWallpaperService.covered.value = false
+        }
+    }
+
+    private fun picturesIn(millis: Long, count: () -> Int): Int {
+        val before = count()
+        pass(millis)
+        return count() - before
+    }
+
+    @Test fun `the wallpaper moves when seen, also in battery saver, and rests when hidden`() = engine { engine, count ->
+        assertEquals(0, picturesIn(2_000, count))
+        engine.onVisibilityChanged(true)
+        assertTrue(picturesIn(2_000, count) >= 15)
+        assertEquals(LiveRun.MOVED, SkyWallpaperService.lastRun.value)
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(true)
+        assertTrue(picturesIn(2_000, count) >= 8)
+        engine.onVisibilityChanged(false)
+        assertEquals(0, picturesIn(2_000, count))
+    }
+
+    @Test fun `it rests behind the 16-bit home screen, but never on a locked phone`() = engine { engine, count ->
+        val keyguard = shadowOf(app.getSystemService(KeyguardManager::class.java))
+        engine.onVisibilityChanged(true)
+        SkyWallpaperService.covered.value = true
+        pass(500)
+        assertEquals(0, picturesIn(5_000, count))
+        // The launcher still thinks it is in front.
+        keyguard.setKeyguardLocked(true)
+        pass(1_500)
+        assertTrue(picturesIn(2_000, count) >= 15)
+        keyguard.setKeyguardLocked(false)
+        pass(500)
+        assertEquals(0, picturesIn(5_000, count))
+    }
+
+    @Test fun `the preview moves even if the phone never says it is visible`() = engine(preview = true) { _, count ->
+        SkyWallpaperService.covered.value = true
+        assertTrue(picturesIn(2_000, count) >= 15)
+    }
+
+    @Test fun `with less motion it keeps still, and says why`() {
+        runBlocking { com.pocketquest.launcher.data.SettingsStore(app).update { it.copy(motion = com.pocketquest.launcher.model.Motion.LESS) } }
+        try {
+            engine { engine, count ->
+                engine.onVisibilityChanged(true)
+                assertTrue(picturesIn(5_000, count) <= 1)
+                assertEquals(LiveRun.LESS_MOTION, SkyWallpaperService.lastRun.value)
+            }
+        } finally {
+            runBlocking { com.pocketquest.launcher.data.SettingsStore(app).update { Settings() } }
+        }
     }
 
     @Test fun `it looks at the clock once a minute when it keeps still`() {

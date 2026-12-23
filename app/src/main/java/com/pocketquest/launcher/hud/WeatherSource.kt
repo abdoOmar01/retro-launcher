@@ -10,6 +10,7 @@ import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import com.pocketquest.launcher.model.Place
 import com.pocketquest.launcher.model.Weather
 import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WeatherReport
@@ -31,26 +32,29 @@ import org.json.JSONObject
 /**
  * The real weather for EQUIP > WEATHER, from Open-Meteo (open-meteo.com, no account). The one
  * thing in Pocket Quest that goes online. It sends the phone's location rounded to
- * about 10 km and nothing else about the player; the location is not kept.
+ * about 10 km and nothing else about the player.
  */
 class WeatherSource(private val context: Context, private val get: (String) -> String = ::httpGet) {
     private val locations = context.getSystemService(LocationManager::class.java)
 
-    suspend fun read(): WeatherReport {
-        val place = place() ?: return WeatherReport.NoPlace
+    /** The weather where the phone is or, while Android won't say (its location is off, say), at the [last] known place. */
+    suspend fun read(last: Place?): WeatherReport {
+        // Without the permission the player doesn't want it asked for, not even at the last place.
+        if (!hasPermission(context, PERMISSION)) return WeatherReport.NoPlace
+        val place = location()?.let { Place.near(it.latitude, it.longitude) } ?: last ?: return WeatherReport.NoPlace
         return withContext(Dispatchers.IO) {
             try {
-                parse(get(url(place.latitude, place.longitude)), System.currentTimeMillis())
+                parse(get(url(place)), System.currentTimeMillis())
             } catch (e: IOException) {
                 null
             } catch (e: JSONException) {
                 null
             }
-        }?.let { WeatherReport.Known(it) } ?: WeatherReport.NoAnswer
+        }?.let { WeatherReport.Known(it, place) } ?: WeatherReport.NoAnswer
     }
 
     @SuppressLint("MissingPermission") // Checked first; lint doesn't know hasPermission().
-    private suspend fun place(): Location? {
+    private suspend fun location(): Location? {
         val manager = locations ?: return null
         if (!hasPermission(context, PERMISSION)) return null
         return try {
@@ -64,14 +68,14 @@ class WeatherSource(private val context: Context, private val get: (String) -> S
             if (last != null && SystemClock.elapsedRealtimeNanos() - last.elapsedRealtimeNanos < RECENT_NANOS) return last
             val provider = providers.firstOrNull(manager::isProviderEnabled) ?: return last
             // An old place is a better guess than none.
-            withTimeoutOrNull(FIX_TIMEOUT) { currentPlace(manager, provider) } ?: last
+            withTimeoutOrNull(FIX_TIMEOUT) { currentLocation(manager, provider) } ?: last
         } catch (e: SecurityException) {
             null
         }
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun currentPlace(manager: LocationManager, provider: String): Location? = suspendCancellableCoroutine { waiting ->
+    private suspend fun currentLocation(manager: LocationManager, provider: String): Location? = suspendCancellableCoroutine { waiting ->
         val cancel = CancellationSignal()
         waiting.invokeOnCancellation { cancel.cancel() }
         LocationManagerCompat.getCurrentLocation(manager, provider, cancel, ContextCompat.getMainExecutor(context)) {
@@ -83,15 +87,14 @@ class WeatherSource(private val context: Context, private val get: (String) -> S
         const val PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
         private const val FIX_TIMEOUT = 20_000L
 
-        /** A place this fresh needs no new fix: two hours. */
-        private const val RECENT_NANOS = 2 * 3_600 * 1_000_000_000L
+        /** A place this fresh needs no new fix: younger than the last report was when the next came due. */
+        private const val RECENT_NANOS = Weather.REFRESH_AFTER * 1_000_000L
 
-        /** One decimal of a degree: about 10 km. */
-        fun url(latitude: Double, longitude: Double): String = String.format(
+        fun url(place: Place): String = String.format(
             Locale.US,
             "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f" +
                 "&current=weather_code,wind_speed_10m&daily=sunrise,sunset&timeformat=unixtime&timezone=auto&forecast_days=1",
-            latitude, longitude,
+            place.latitudeTenths / 10.0, place.longitudeTenths / 10.0,
         )
 
         /** Null when the answer has no weather this app knows. */
