@@ -37,8 +37,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Raise both for every release: Android refuses to update to a lower versionCode.
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     signingConfigs {

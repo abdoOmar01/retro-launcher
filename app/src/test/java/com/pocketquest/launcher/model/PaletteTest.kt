@@ -1,7 +1,6 @@
 package com.pocketquest.launcher.model
 
 import kotlin.math.pow
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,18 +25,5 @@ class PaletteTest {
             assertTrue("mist on ${p.label}: ${contrast(mist, p.bottom)}", contrast(mist, p.bottom) >= 4.5)
             assertTrue("white on ${p.label}", contrast(white, p.bottom) >= 4.5)
         }
-    }
-
-    @Test fun `the sky follows the hour`() {
-        assertEquals(SkyPhase.NIGHT, SkyPhase.at(0))
-        assertEquals(SkyPhase.NIGHT, SkyPhase.at(4))
-        assertEquals(SkyPhase.DAWN, SkyPhase.at(5))
-        assertEquals(SkyPhase.DAWN, SkyPhase.at(7))
-        assertEquals(SkyPhase.DAY, SkyPhase.at(8))
-        assertEquals(SkyPhase.DAY, SkyPhase.at(16))
-        assertEquals(SkyPhase.DUSK, SkyPhase.at(17))
-        assertEquals(SkyPhase.DUSK, SkyPhase.at(19))
-        assertEquals(SkyPhase.NIGHT, SkyPhase.at(20))
-        assertEquals(SkyPhase.NIGHT, SkyPhase.at(23))
     }
 }

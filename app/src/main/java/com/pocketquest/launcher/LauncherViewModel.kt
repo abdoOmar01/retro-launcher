@@ -19,6 +19,7 @@ import com.pocketquest.launcher.hud.GoldCounter
 import com.pocketquest.launcher.hud.GoldListenerService
 import com.pocketquest.launcher.hud.LockService
 import com.pocketquest.launcher.hud.Torch
+import com.pocketquest.launcher.hud.WeatherSource
 import com.pocketquest.launcher.hud.batteryFlow
 import com.pocketquest.launcher.hud.hasPermission
 import com.pocketquest.launcher.hud.hasStepSensor
@@ -47,6 +48,9 @@ import com.pocketquest.launcher.model.Spell
 import com.pocketquest.launcher.model.StepsState
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.UiState
+import com.pocketquest.launcher.model.Weather
+import com.pocketquest.launcher.model.WeatherKind
+import com.pocketquest.launcher.model.WeatherReport
 import com.pocketquest.launcher.model.WidgetChoice
 import com.pocketquest.launcher.model.WidgetGrid
 import com.pocketquest.launcher.pixel.IconRepository
@@ -66,6 +70,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -112,6 +117,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var skillsJob: Job? = null
     private var bardJob: Job? = null
 
+    /** Where the weather comes from; tests bring their own. */
+    internal var readWeather: suspend () -> WeatherReport = WeatherSource(application)::read
+    private var weatherJob: Job? = null
+    private var weatherTriedAt = 0L
+
+    /** Android's location prompt is up because the player turned WEATHER on. */
+    private var askedForWeather = false
+
     init {
         val installed = apps.changes().map { apps.load() }.flowOn(Dispatchers.IO)
         viewModelScope.launch {
@@ -136,6 +149,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         actionTarget = s.actionTarget?.let { byKey[it.key] },
                         widgets = firstWidgets ?: s.widgets,
                         pouches = if (s.loading) snap.pouches else s.pouches,
+                        weather = if (s.loading) snap.weather.takeIf { snap.settings.weather } else s.weather,
                     )
                 }
                 refreshBard()
@@ -204,6 +218,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onPermissionResult() {
         startSteps()
         viewModelScope.launch { refreshQuest() }
+        if (askedForWeather) {
+            askedForWeather = false
+            if (hasPermission(context, WeatherSource.PERMISSION)) {
+                refreshWeather(announce = true)
+            } else {
+                changeSettings("No location, no weather. Android's App info can allow it.") { it.copy(weather = false) }
+            }
+        }
+    }
+
+    /** Keeps the weather fresh. Runs only while the launcher is on screen, so nothing is asked in the background. */
+    suspend fun keepWeather() {
+        state.first { !it.loading }
+        while (true) {
+            val s = _state.value
+            val now = System.currentTimeMillis()
+            val due = s.weather?.isDue(now) ?: true
+            val rested = now - weatherTriedAt !in 0 until WEATHER_RETRY_MILLIS
+            if (s.settings.weather && due && rested && hasPermission(context, WeatherSource.PERMISSION)) refreshWeather(announce = false)
+            delay(60_000)
+        }
     }
 
     fun onLaunchFailed(app: AppEntry) {
@@ -290,6 +325,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.SetSky -> changeSettings(
                 if (event.sky == Sky.TIME) "The sky now follows the time of day." else "Eternal night it is.",
             ) { it.copy(sky = event.sky) }
+            is UiEvent.SetWeather -> setWeather(event.on)
             is UiEvent.SetCrt -> changeSettings("CRT filter ${onOff(event.on)}.") { it.copy(crt = event.on) }
             is UiEvent.SetSound -> changeSettings("Sound ${onOff(event.on)}.") { it.copy(sound = event.on) }
             is UiEvent.SetHaptics -> changeSettings("Haptics ${onOff(event.on)}.") { it.copy(haptics = event.on) }
@@ -481,7 +517,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             when (menu) {
                 Menu.ITEMS -> "Your bag holds ${_state.value.bagApps.size} items. Tap one to inspect, tap again to use."
                 Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
-                Menu.EQUIP -> "Change your gear: window color, sky, CRT filter and icon style."
+                Menu.EQUIP -> "Change your gear: window color, sky, weather, CRT filter and icons."
                 Menu.STATUS -> "Your vital signs, read from the phone."
                 Menu.CONFIG -> "Adjust how this world behaves."
                 Menu.LETTERS -> lettersLine()
@@ -1018,6 +1054,64 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return kept
     }
 
+    // ---- Weather ----------------------------------------------------------------------------
+
+    private fun setWeather(on: Boolean) {
+        if (!on) {
+            weatherJob?.cancel()
+            askedForWeather = false
+            changeSettings("The sky is clear again. Nothing goes online.") { it.copy(weather = false) }
+            keepReport(null)
+            return
+        }
+        changeSettings("You look up at the sky...") { it.copy(weather = true) }
+        if (hasPermission(context, WeatherSource.PERMISSION)) {
+            refreshWeather(announce = true)
+        } else {
+            askedForWeather = true
+            say("Allow approximate location, so the sky can match yours.")
+            send(Effect.RequestPermission(WeatherSource.PERMISSION))
+        }
+    }
+
+    /** With [announce] the guide says how it went; otherwise a failure just keeps the last report. */
+    private fun refreshWeather(announce: Boolean) {
+        weatherJob?.cancel()
+        weatherTriedAt = System.currentTimeMillis()
+        weatherJob = viewModelScope.launch {
+            val report = readWeather()
+            // Turned off meanwhile.
+            if (!_state.value.settings.weather) return@launch
+            if (report is WeatherReport.Known) keepReport(report.weather)
+            // Only while the player is still where they turned it on.
+            if (announce && _state.value.menu == Menu.EQUIP) {
+                say(
+                    when (report) {
+                        is WeatherReport.Known -> weatherLine(report.weather.kind)
+                        WeatherReport.NoPlace -> "The phone doesn't know where it is. Is its location on?"
+                        WeatherReport.NoAnswer -> "No word from the clouds. I'll try again later."
+                    },
+                )
+            }
+        }
+    }
+
+    private fun keepReport(weather: Weather?) {
+        _state.update { it.copy(weather = weather) }
+        viewModelScope.launch { store.saveWeather(weather) }
+    }
+
+    private fun weatherLine(kind: WeatherKind) = when (kind) {
+        WeatherKind.CLEAR -> "Clear skies over your land."
+        WeatherKind.CLOUDY -> "Clouds drift over your land."
+        WeatherKind.OVERCAST -> "Grey clouds cover your land."
+        WeatherKind.FOG -> "Fog creeps through the valleys."
+        WeatherKind.DRIZZLE -> "A light drizzle falls on your land."
+        WeatherKind.RAIN -> "Rain falls on your land."
+        WeatherKind.SNOW -> "Snow falls on your land."
+        WeatherKind.STORM -> "A storm rages over your land!"
+    }
+
     // ---- HUD ------------------------------------------------------------------------------
 
     private fun startSteps() {
@@ -1153,5 +1247,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         torch.release()
     }
 
-    private companion object { const val WIPE_MILLIS = 420L }
+    private companion object {
+        const val WIPE_MILLIS = 420L
+
+        /** After asking for the weather, wait this long before asking again by itself. */
+        const val WEATHER_RETRY_MILLIS = 5 * 60_000L
+    }
 }

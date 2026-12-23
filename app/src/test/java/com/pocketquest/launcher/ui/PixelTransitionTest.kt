@@ -25,7 +25,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
 import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.ui.components.LocalIconLoader
-import com.pocketquest.launcher.ui.components.LocalSkyHour
+import com.pocketquest.launcher.ui.components.LocalSkyMinute
 import com.pocketquest.launcher.ui.components.LocalStillFrame
 import com.pocketquest.launcher.ui.home.HomeScreen
 import com.pocketquest.launcher.ui.portal.LocalScreenCapture
@@ -77,7 +77,7 @@ class PixelTransitionTest {
         rule.setContent {
             CompositionLocalProvider(
                 LocalIconLoader provides FakeIcons(), LocalWidgetViews provides FakeWidgets(),
-                LocalStillFrame provides true, LocalSkyHour provides 23,
+                LocalStillFrame provides true, LocalSkyMinute provides 23 * 60,
                 LocalScreenCapture provides { layer ->
                     captures++
                     recorded += layer.size
