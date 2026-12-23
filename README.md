@@ -185,7 +185,7 @@ event's title and time.
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
-- The weather and the moving scenery's battery use have not been tried on a real phone yet.
+- How much battery the moving scenery uses has not been measured yet.
 - Without WEATHER the sun rises at 6:30 and sets at 18:30 everywhere.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
