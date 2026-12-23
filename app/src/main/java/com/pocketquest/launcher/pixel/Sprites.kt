@@ -19,10 +19,14 @@ private fun sprite16(colors: Map<Char, Long>, vararg rows: String) = Sprite(16, 
 
 /** Sprites for the cursor, spells and HUD. App icons come from the real apps instead. */
 object Sprites {
+    /** A white glove with a red cuff, pointing right. */
     val hand = Sprite(
-        13, 8,
-        listOf(".kkkkk", "kbbbbbkkkkkkk", "kbbbbbbbbbbbk", "kbbbbbkkkkkkk", "kbbbbbgk", "kbbbbbgk", "kgbbbggk", ".kkkkkk"),
-        mapOf('k' to K, 'b' to 0xFFF8F8F8, 'g' to 0xFFA8B0C8),
+        13, 11,
+        listOf(
+            "...kkkk", ".kkkwwwkkkkk", "krkwwwwwwwwwk", "krkwwwwwwwwgk", "krkwwwwkkkkk", "krkwwwkwwwk",
+            "krkwwwwkkk", "krkwwwkwwwk", "kskgwwwkkk", ".kkkggggk", "....kkkk",
+        ),
+        mapOf('k' to K, 'w' to 0xFFF8F8F8, 'g' to 0xFFA8B0C8, 'r' to 0xFFE04040, 's' to 0xFF962030),
     )
 
     val arrowUp = Sprite(7, 4, listOf("...g", "..ggg", ".ggggg", "ggggggg"), mapOf('g' to 0xFFF8D030))
@@ -48,11 +52,15 @@ object Sprites {
         ".kbkbkbkbkbkbbk", ".kbbbbbbbbbbbbk", ".kkkkkkkkkkkkkk",
     )
 
+    /** The potion of the app's logo (ic_launcher_foreground.xml), smaller. */
     val potion = sprite16(
-        mapOf('a' to 0xFF58A8F8, 'b' to 0xFFA8D8FF, 'd' to 0xFF8A4A18, 'w' to 0xFFF8F8F8),
-        "", "......kkkk", "......kddk", "......kkkk", ".......kwk", ".......kwk", ".....kkkakkk",
-        "....kbaaaaaak", "...kbaaaaaaaak", "...kbaaaaaaaak", "...kaaaaaaaaak", "...kaaaaaaaaak",
-        "....kaaaaaaak", ".....kkkkkkk",
+        mapOf(
+            'a' to 0xFF58A8F8, 'b' to 0xFFA8D8FF, 'c' to 0xFF2C64D8, 'g' to 0xFF3A56B8,
+            'o' to 0xFFC87830, 'd' to 0xFF8A4A18, 'w' to 0xFFF8F8F8,
+        ),
+        "......kkkk", "......kodk", ".....kkkkkk", ".....kwbggk", ".....kkkkkk", "......kwgk", ".....kwbggk",
+        "....kwbggggk", "...kwbggggggk", "..kbbbbbbbbbbk", "..kwbaaaaaaack", "..kwaaawaaacck", "..kbaaaaaaacck",
+        "...kaabaaacck", "....kaaacccck", ".....kkkkkkk",
     )
 
     val light = sprite16(

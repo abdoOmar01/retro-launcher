@@ -36,7 +36,7 @@ Those are 6:30 and 18:30, or the real ones once WEATHER is on:
 
 | Phase | Around | Sky top → mid → bottom | Extras |
 |---|---|---|---|
-| NIGHT | sunset to sunrise | `#05061A` → `#0B1038` → `#1A2360` | stars twinkle, crescent moon |
+| NIGHT | sunset to sunrise | `#05061A` → `#0B1038` → `#1A2360` | stars twinkle, the moon in its phase |
 | DAWN | sunrise | `#1A2360` → `#6A4A8C` → `#F0905A` | faint stars, low orange sun |
 | DAY | sunrise to sunset | `#2C64D8` → `#5C9CF0` → `#A8D8F8` | gold sun, no stars |
 | DUSK | sunset | `#140C38` → `#5A2A6A` → `#E0603A` | some stars, low orange sun |
@@ -44,6 +44,13 @@ Those are 6:30 and 18:30, or the real ones once WEATHER is on:
 **Sun and moon** (`model/SkyClock.kt`): the sun crosses from the left horizon at sunrise to the
 right one at sunset, then the moon does the same until sunrise. The top of the arc fits the
 strip of sky between NEXT QUEST and the guide box.
+
+**The moon's shape** (`model/Moon.kt`) is the real one, from the time alone: the angle between moon and sun,
+by the largest terms of the moon's motion, good to about half a degree. It is not taken from the Hijri
+date, which can be more than two days away from the moon itself. The light comes from 25° below
+level, on the right while waxing and on the left while waning, as the northern half of the world
+sees it. The dark side is a tenth lighter than the sky and hides the stars. The seas are `#D0C6A4`
+on `#F0E8C8`.
 
 **Weather** (EQUIP > WEATHER, `model/Weather.kt`; colors turn grey by the gloom):
 
@@ -76,7 +83,7 @@ and inside the border, and a hard drop shadow offset 4px right and 6px down.
 
 1. **Party** (top-left): 4 favorite apps (CONFIG > PARTY: 6 or 8). Each has a pixel icon portrait, a name, `LV n` and a level-progress bar, and a gold badge with its unread count. Six use short rows; eight (and six on its side) use two columns of tiles.
 2. **Commands** (top-right): ITEMS · MAGIC · EQUIP · STATUS · CONFIG · PORTAL.
-3. **GOLD**: unread notification count; tap for LETTERS. **TIME**: clock and date; tap to open the clock app.
+3. **GOLD**: unread notification count; tap for LETTERS. **TIME**: clock and date, and the Hijri date (`model/Hijri.kt`) when CONFIG > HIJRI DATE is on, for which the label gives way on short screens; tap to open the clock app.
 4. **HUD**: HP = battery % (tap for the battery page), XP = steps today toward a goal (CONFIG > STEP GOAL).
 5. **Next quest**: next calendar event; tap to open the calendar.
 6. **Swipe-up hint** for ITEMS, over the sky (night, dawn, day or dusk; see Palette) and pixel mountains.
@@ -108,6 +115,12 @@ way back. No blips in there; the warp sound plays on the way in and out.
   32dp; the 32dp blocks turn over to the new screen in 4 scattered steps; then 16, 8 and 4dp.
   The new screen's 32 and 16dp blocks use the icon palette, the smaller ones their real colors.
   Reversed on the way back. Less motion swaps at once.
+
+## Cursor and logo
+
+The cursor is a white glove with a red cuff, 13×11 pixels of 2dp, that bobs by one of its pixels.
+The logo is a potion on a 36×36 grid of 3dp blocks (the 108dp icon canvas), inside the 66dp circle
+every launcher shows, over a night sky with mountains. `Sprites.potion` is the same potion at 16×16.
 
 ## Pixel icons
 

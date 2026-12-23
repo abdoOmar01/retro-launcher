@@ -195,11 +195,11 @@ fun blinkPhase(periodMillis: Int = 1000): Boolean {
     return t >= 0.5f
 }
 
-/** The white-glove pointing cursor. */
+/** The white-glove pointing cursor. It bobs by one of its own pixels. */
 @Composable
 fun PixelHand(modifier: Modifier = Modifier) {
     val bob = blinkPhase(500)
-    SpriteImage(Sprites.hand, modifier.offset(x = if (bob) 3.dp else 0.dp).size(26.dp, 16.dp))
+    SpriteImage(Sprites.hand, modifier.offset(x = if (bob) 2.dp else 0.dp).size(26.dp, 22.dp))
 }
 
 /** An app's icon: pixel art or the original, with a potion as the placeholder. */

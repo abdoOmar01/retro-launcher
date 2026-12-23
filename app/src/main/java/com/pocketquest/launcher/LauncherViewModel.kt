@@ -31,6 +31,7 @@ import com.pocketquest.launcher.hud.systemReducedMotion
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Effect
+import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Hud
 import com.pocketquest.launcher.model.ItemAction
 import com.pocketquest.launcher.model.Letter
@@ -57,6 +58,7 @@ import com.pocketquest.launcher.pixel.IconRepository
 import com.pocketquest.launcher.widgets.WidgetHost
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -372,6 +374,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             is UiEvent.SetStepGoal -> {
                 val goal = Settings.clampStepGoal(event.goal)
                 changeSettings("Daily goal set to ${NumberFormat.getIntegerInstance().format(goal)} steps.") { it.copy(stepGoal = goal) }
+            }
+            is UiEvent.SetHijri -> changeSettings(
+                if (event.on) "TIME now shows the Hijri date too." else "The Hijri date is put away.",
+            ) { it.copy(hijri = event.on) }
+            is UiEvent.SetHijriOffset -> {
+                val days = Settings.clampHijriOffset(event.days)
+                val today = Hijri.format(LocalDate.now(), days)
+                changeSettings(if (today == null) "The Hijri calendar has no such day." else "Then today is $today.") { it.copy(hijriOffset = days) }
             }
             UiEvent.TapQuest -> tapQuest()
             UiEvent.TapGold -> tapGold()

@@ -41,6 +41,10 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 </tr>
 </table>
 
+The moon in the sky has the shape of the real one that night:
+
+<img src="docs/screenshots/76-moon-phases.png" alt="The moon from new to full and back, in pixels">
+
 It works on its side too:
 
 <img src="docs/screenshots/19-landscape.png" alt="The home screen in landscape, in three columns">
@@ -57,9 +61,10 @@ It works on its side too:
 - **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
 - **Your colors**: six window colors, an optional CRT filter, and pixel or original icons.
-- **A living sky**: the sun crosses the sky by day and the moon by night, while clouds and
+- **A living sky**: the sun crosses the sky by day and the moon, in its real phase, by night, while clouds and
   three rows of mountains drift past, the near ones fastest. Turn on the weather and your real
   clouds, rain, snow, fog and storms roll in.
+- **A Hijri date**, if you want one, under the ordinary date.
 - **Chiptune sounds**, generated in code. They can be turned off.
 - **Private**: nothing goes online unless you turn on the weather, which sends only your rough location.
 
@@ -84,10 +89,12 @@ It works on its side too:
   **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
 - **EQUIP**: window color (Azure, Ember, Moss, Dusk, Slate, Rose), sky (follows the time of day,
-  or always night), weather (off until you turn it on), CRT scanline filter, pixel or original icons.
+  or always night; it names the moon's phase too), weather (off until you turn it on), CRT scanline filter, pixel or original icons.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG**: sound, haptics, one or two taps to open, motion, search keyboard, party size,
-  double tap to lock, what a swipe down opens, BARD, turn with the phone, step goal, set as home app.
+  double tap to lock, what a swipe down opens, BARD, the Hijri date, turn with the phone, step goal, set as home app.
+- **HIJRI DATE** (CONFIG, off at first): today in Android's Umm al-Qura calendar, in the TIME window. **HIJRI DAY**
+  moves it up to two days either way, for places where the month starts by sighting the moon.
 - **PORTAL**: a full-color screen for other apps' widgets, on your wallpaper. **Add widget** lists
   them by app; Android asks once whether Pocket Quest may show them. Hold a widget to resize,
   move, set up or remove it. Swipe right, 16-BIT, Back or Home returns.
@@ -186,6 +193,9 @@ event's title and time.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
 - How much battery the moving scenery uses has not been measured yet.
+- The moon's phase is the real one, drawn as the northern half of the world sees it. Its path is not: it is up from
+  sunset to sunrise every night, so there is always one to see.
+- The Hijri date changes at midnight, not at sunset.
 - Without WEATHER the sun rises at 6:30 and sets at 18:30 everywhere.
 - XP counts steps from the first time the launcher reads the step counter each day.
 - App icons are pixelated automatically; very detailed icons can look rough. EQUIP > ICON STYLE > ORIG shows the originals.
@@ -235,7 +245,7 @@ Newer Compose releases need plugin 9.1 and compileSdk 37. R8 is pinned to 9.6.3 
 app/src/main/java/com/pocketquest/launcher/
   MainActivity.kt          home activity; runs launches, intents and permission prompts
   LauncherViewModel.kt     all launcher behavior: taps, menus, party, messages, HUD
-  model/                   UI state, events, leveling, the sun and moon's path
+  model/                   UI state, events, leveling, the sun and moon, the Hijri date
   data/                    installed apps (LauncherApps), saved settings (DataStore)
   hud/                     battery, steps, GOLD notification counter, LETTERS, BARD, calendar, flashlight, weather
   widgets/                 hosts other apps' widgets for PORTAL

@@ -88,6 +88,7 @@ import com.pocketquest.launcher.ui.components.SkillIcon
 import com.pocketquest.launcher.ui.components.SpriteImage
 import com.pocketquest.launcher.ui.components.Txt
 import com.pocketquest.launcher.ui.components.blockTouches
+import com.pocketquest.launcher.ui.components.currentMoon
 import com.pocketquest.launcher.ui.components.inset
 import com.pocketquest.launcher.ui.components.retroClick
 import com.pocketquest.launcher.ui.components.retroWindow
@@ -558,7 +559,7 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         }
         ToggleRow(
             "SKY",
-            if (settings.sky == Sky.TIME) "Follows the time of day" else "Always a starry night",
+            (if (settings.sky == Sky.TIME) "Follows the time of day" else "Always a starry night") + ". Now: ${currentMoon().label}",
             Sky.entries.map { it.label to (settings.sky == it) },
         ) { i -> onEvent(UiEvent.SetSky(Sky.entries[i])) }
         ToggleRow("WEATHER", weatherHint(state), listOf("ON" to settings.weather, "OFF" to !settings.weather)) { i ->
@@ -686,6 +687,18 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             onEvent(UiEvent.SetLetters(it == 0))
         }
         ToggleRow("BARD", "The song that is playing", listOf("ON" to s.bard, "OFF" to !s.bard)) { onEvent(UiEvent.SetBard(it == 0)) }
+        ToggleRow("HIJRI DATE", "Under the date in TIME", listOf("ON" to s.hijri, "OFF" to !s.hijri)) { onEvent(UiEvent.SetHijri(it == 0)) }
+        if (s.hijri) {
+            StepperRow(
+                label = "HIJRI DAY",
+                hint = "If your month starts by sighting",
+                value = if (s.hijriOffset > 0) "+${s.hijriOffset}" else "${s.hijriOffset}",
+                canDown = s.hijriOffset > -Settings.MAX_HIJRI_OFFSET,
+                canUp = s.hijriOffset < Settings.MAX_HIJRI_OFFSET,
+                onDown = { onEvent(UiEvent.SetHijriOffset(s.hijriOffset - 1)) },
+                onUp = { onEvent(UiEvent.SetHijriOffset(s.hijriOffset + 1)) },
+            )
+        }
         ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
         StepperRow(
             label = "STEP GOAL",

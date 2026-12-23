@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import com.pocketquest.launcher.model.Lightning
+import com.pocketquest.launcher.model.Moon
+import com.pocketquest.launcher.model.MoonPhase
 import com.pocketquest.launcher.model.SkyClock
 import com.pocketquest.launcher.model.SkyMoment
 import com.pocketquest.launcher.model.SkyPhase
@@ -27,10 +29,12 @@ import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.ui.theme.Retro
 import java.util.Calendar
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 
@@ -96,6 +100,16 @@ private fun blend(a: SkyLook, b: SkyLook, by: Float) = SkyLook(
  */
 val LocalSkyMinute = compositionLocalOf<Int?> { null }
 
+/** The moon's shape. Null (the default) means the real one now; tests set a fixed one. */
+val LocalMoon = compositionLocalOf<MoonPhase?> { null }
+
+/** The moon's shape now, or as [LocalMoon] says; looked at again whenever [key] changes. */
+@Composable
+fun currentMoon(key: Any? = Unit): MoonPhase {
+    val fixed = LocalMoon.current
+    return remember(key, fixed) { fixed ?: Moon.at(System.currentTimeMillis()) }
+}
+
 /** The minute of the day now, checked every 20 seconds (once, in a still frame). */
 @Composable
 private fun currentMinute(): Int {
@@ -140,7 +154,7 @@ private fun sceneClock(moving: Boolean): () -> Long {
 
 /**
  * The world behind the windows: the sky at this time of day, the sun or the moon on its way
- * across, the [weather] and three ridges of mountains. When [moving] the clouds and the
+ * across (in its real shape), the [weather] and three ridges of mountains. When [moving] the clouds and the
  * land go by, nearer things faster. [alwaysNight] keeps a clear, starry night.
  */
 @Composable
@@ -155,10 +169,11 @@ fun SkyBackground(alwaysNight: Boolean, weather: Weather?, moving: Boolean, modi
         val clear = blend(looks.getValue(moment.from), looks.getValue(moment.to), moment.mix)
         if (kind.gloom == 0f) clear else blend(clear, blend(greyNight, greyDay, moment.light), kind.gloom)
     }
+    val moon = currentMoon(minute)
     val time = sceneClock(moving)
     // A layer of its own: only the scenery is drawn again when it moves, not the windows.
     Canvas(modifier.fillMaxSize().graphicsLayer()) {
-        Scene(this, look, moment, kind, weather?.windKmh ?: 0, time(), twinkling = moving).draw()
+        Scene(this, look, moment, moon, kind, weather?.windKmh ?: 0, time(), twinkling = moving).draw()
     }
 }
 
@@ -167,6 +182,7 @@ private class Scene(
     private val to: DrawScope,
     private val look: SkyLook,
     private val moment: SkyMoment,
+    private val moon: MoonPhase,
     private val kind: WeatherKind,
     windKmh: Int,
     private val millis: Long,
@@ -226,25 +242,51 @@ private class Scene(
         val center = Offset(floor(x / block) * block, height - up.roundToInt() * block)
         val seen = (1f - kind.gloom * 1.05f).coerceAtLeast(0f)
         if (isSun) {
-            pixelDisk(center, 7, lerp(Color(0xFFF8A040), Retro.Gold, moment.mix.takeIf { moment.to == SkyPhase.DAY && moment.from != SkyPhase.DAY } ?: 1f).copy(alpha = seen))
+            val color = lerp(Color(0xFFF8A040), Retro.Gold, moment.mix.takeIf { moment.to == SkyPhase.DAY && moment.from != SkyPhase.DAY } ?: 1f).copy(alpha = seen)
+            pixelDisk(center, 7) { _, _ -> color }
         } else {
-            // A crescent: the moon's disk minus a second disk up and to the right.
-            pixelDisk(center, 6, Color(0xFFF0E8C8).copy(alpha = seen), cutX = 3, cutY = -2, cutRadius = 5)
+            moon(center, seen)
         }
     }
 
-    /** A filled circle of blocks, one bar per row; the cut leaves out a second circle, for a crescent. */
-    private fun pixelDisk(center: Offset, radius: Int, color: Color, cutX: Int = 0, cutY: Int = 0, cutRadius: Int = -1) {
-        fun inside(x: Int, y: Int, r: Int) = x * x + y * y <= r * r + r / 2
+    /**
+     * The moon in its real shape, as the northern half of the world sees it. The lit side leans
+     * towards the sun below the horizon: where it went down while waxing, where it will come up
+     * while waning. The dark side is a shade lighter than the sky and hides the stars behind it.
+     */
+    private fun moon(center: Offset, seen: Float) {
+        val lit = Color(0xFFF0E8C8).copy(alpha = seen)
+        val sea = Color(0xFFD0C6A4).copy(alpha = seen)
+        val sky = lerp(look.mid, look.bottom, (center.y / height * 2 - 1).coerceIn(0f, 1f))
+        val dark = lerp(sky, Color(0xFFF0E8C8), 0.1f).copy(alpha = seen)
+        val side = if (moon.waxing) 1 else -1
+        // Along each line towards the sun, the light ends this part of the way from the middle to the edge.
+        val edge = cos(Math.toRadians(moon.angle))
+        // A block counts as lit from a little before its middle, or a thin crescent would fall into pieces.
+        val reach = if (moon.lit > 0.02) 0.3 else 0.0
+        pixelDisk(center, MOON_RADIUS) { x, y ->
+            val towardsSun = side * x * LEAN_COS + y * LEAN_SIN
+            val across = side * x * LEAN_SIN - y * LEAN_COS
+            val half = sqrt(((MOON_RADIUS + 0.5) * (MOON_RADIUS + 0.5) - across * across).coerceAtLeast(0.0))
+            when {
+                towardsSun + reach <= half * edge -> dark
+                SEAS[y + MOON_RADIUS][x + MOON_RADIUS] == '#' -> sea
+                else -> lit
+            }
+        }
+    }
+
+    /** A filled circle of blocks in the colors [colorAt] gives, as bars along each row. */
+    private inline fun pixelDisk(center: Offset, radius: Int, colorAt: (Int, Int) -> Color) {
         for (y in -radius..radius) {
-            var from = Int.MAX_VALUE
+            var from = 0
+            var bar: Color? = null
             for (x in -radius..radius + 1) {
-                val on = x <= radius && inside(x, y, radius) && !(cutRadius >= 0 && inside(x - cutX, y - cutY, cutRadius))
-                if (on && from == Int.MAX_VALUE) from = x
-                if (!on && from != Int.MAX_VALUE) {
-                    to.drawRect(color, Offset(center.x + from * block, center.y + y * block), Size((x - from) * block, block))
-                    from = Int.MAX_VALUE
-                }
+                val color = if (x * x + y * y <= radius * radius + radius / 2) colorAt(x, y) else null
+                if (color == bar) continue
+                bar?.let { to.drawRect(it, Offset(center.x + from * block, center.y + y * block), Size((x - from) * block, block)) }
+                from = x
+                bar = color
             }
         }
     }
@@ -343,5 +385,28 @@ private class Scene(
 
         /** Room for the widest cloud, in blocks. */
         const val CLOUD_WIDTH = 34
+
+        const val MOON_RADIUS = 6
+
+        /** The moon's light comes from 25 degrees below level. */
+        val LEAN_COS = cos(Math.toRadians(25.0))
+        val LEAN_SIN = sin(Math.toRadians(25.0))
+
+        /** The moon's dark plains, where '#' is. */
+        val SEAS = listOf(
+            ".............",
+            ".............",
+            "...##...##...",
+            "..####.####..",
+            "..###...###..",
+            ".####....##..",
+            ".###......#..",
+            "..##.........",
+            "..###........",
+            "...##........",
+            ".............",
+            "......#......",
+            ".............",
+        )
     }
 }
