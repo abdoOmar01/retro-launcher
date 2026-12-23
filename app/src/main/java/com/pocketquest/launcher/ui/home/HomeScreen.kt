@@ -127,7 +127,7 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
         val covered = !landscape && (menuOpen || state.actionTarget != null)
         val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
 
-        SkyBackground(state.settings.sky == Sky.NIGHT, state.weather, moving = !calm())
+        SkyBackground(state.settings.sky == Sky.NIGHT, state.weather, moving = !calm(), land = state.settings.land)
         Column(
             Modifier
                 .fillMaxSize()

@@ -74,6 +74,7 @@ import com.pocketquest.launcher.model.Alphabet
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.ItemAction
+import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.Menu
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.Pouch
@@ -89,6 +90,7 @@ import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
 import com.pocketquest.launcher.ui.components.BardRow
+import com.pocketquest.launcher.ui.components.LandPreview
 import com.pocketquest.launcher.ui.components.PixelBar
 import com.pocketquest.launcher.ui.components.PixelHand
 import com.pocketquest.launcher.ui.components.PixelSwitch
@@ -548,9 +550,24 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             }
         }
 
+        SectionTitle("SCENE")
+        Land.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { l -> LandButton(l, selected = s.land == l, Modifier.weight(1f)) { onEvent(UiEvent.SetLand(l)) } }
+            }
+        }
+
         SectionTitle("SKY")
         ChoiceRow("SKY", "Moon: ${currentMoon().label}", Sky.entries.map { it.label to (s.sky == it) }) { onEvent(UiEvent.SetSky(Sky.entries[it])) }
         SwitchRow("WEATHER", weatherHint(state), s.weather) { onEvent(UiEvent.SetWeather(it)) }
+
+        SectionTitle("LOCK SCREEN")
+        val wide = (labelWidth("STILL", 9.sp) + 20.dp).coerceAtLeast(64.dp)
+        RoomyRow("WALLPAPER", "This scene behind Android's clock", wide * 2 + 8.dp) { beside ->
+            val button = if (beside) Modifier.width(wide) else Modifier.weight(1f)
+            RetroButton("LIVE", button, description = "Live wallpaper on the lock screen") { onEvent(UiEvent.UseLiveWallpaper) }
+            RetroButton("STILL", button, description = "Still picture on the lock screen") { onEvent(UiEvent.UseLockPicture) }
+        }
 
         SectionTitle("SCREEN")
         SwitchRow("CRT FILTER", "Scanlines and vignette", s.crt) { onEvent(UiEvent.SetCrt(it)) }
@@ -588,16 +605,8 @@ private const val PREVIEW_ICONS = 4
 
 /** A small window in the color of [p]. */
 @Composable
-private fun PaletteButton(p: WindowPalette, selected: Boolean, modifier: Modifier, onPick: () -> Unit) {
-    Column(
-        modifier
-            .inset()
-            .border(2.dp, if (selected) Retro.Gold else Retro.Slate, RoundedCornerShape(4.dp))
-            .retroClick("${p.label} windows${if (selected) ", selected" else ""}", onClick = onPick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+private fun PaletteButton(p: WindowPalette, selected: Boolean, modifier: Modifier, onPick: () -> Unit) =
+    PictureButton(p.label, "${p.label} windows", selected, modifier, onPick) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -605,7 +614,27 @@ private fun PaletteButton(p: WindowPalette, selected: Boolean, modifier: Modifie
                 .background(Brush.verticalGradient(listOf(Retro.top(p), Retro.bottom(p))), RoundedCornerShape(4.dp))
                 .border(2.dp, Retro.White, RoundedCornerShape(4.dp)),
         )
-        Txt(p.label, Retro.label(9.sp, if (selected) Retro.Gold else Retro.White), maxLines = 1)
+    }
+
+/** A small view of [land]. */
+@Composable
+private fun LandButton(land: Land, selected: Boolean, modifier: Modifier, onPick: () -> Unit) =
+    PictureButton(land.label, "${land.label} scene", selected, modifier, onPick) { LandPreview(land, Modifier.fillMaxWidth().height(48.dp)) }
+
+/** A choice shown as a [picture] over its name. */
+@Composable
+private fun PictureButton(label: String, description: String, selected: Boolean, modifier: Modifier, onPick: () -> Unit, picture: @Composable () -> Unit) {
+    Column(
+        modifier
+            .inset()
+            .border(2.dp, if (selected) Retro.Gold else Retro.Slate, RoundedCornerShape(4.dp))
+            .retroClick("$description${if (selected) ", selected" else ""}", onClick = onPick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        picture()
+        Txt(label, Retro.label(9.sp, if (selected) Retro.Gold else Retro.White), maxLines = 1)
     }
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.R
 import com.pocketquest.launcher.model.Bard
 import com.pocketquest.launcher.model.Hijri
+import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.Letter
 import com.pocketquest.launcher.model.LetterAction
 import com.pocketquest.launcher.model.Menu
@@ -163,6 +165,21 @@ class ScreensTest {
     }
 
     // ---- The sky: sun, moon, weather and movement ----
+
+    /** The other lands behind the windows. */
+    @Test fun homeBySea() { show(base.copy(settings = base.settings.copy(land = Land.SEA)), hour = 17, minute = 50); snap("121-home-sea") }
+    @Test fun homeInTheDesert() { show(base.copy(settings = base.settings.copy(land = Land.DESERT, palette = WindowPalette.EMBER)), hour = 10); snap("122-home-desert") }
+    @Test fun homeInTheForest() { show(base.copy(settings = base.settings.copy(land = Land.FOREST, palette = WindowPalette.MOSS)), hour = 9); snap("123-home-forest") }
+    @Test fun homeInTown() { show(base.copy(settings = base.settings.copy(land = Land.TOWN, palette = WindowPalette.DUSK)), hour = 21); snap("124-home-town") }
+
+    @Test fun sceneAndLockScreen() {
+        show(base.copy(menu = Menu.EQUIP, settings = base.settings.copy(land = Land.FOREST)))
+        fun said(what: String) = SemanticsMatcher(what) { it.config.getOrNull(SemanticsActions.OnClick)?.label == what }
+        rule.onNode(said("FOREST scene, selected")).assertExists()
+        rule.onNode(said("PEAKS scene")).assertExists()
+        rule.onNodeWithText("STILL").performScrollTo()
+        snap("125-equip-scene")
+    }
 
     @Test fun skySunrise() { show(base, hour = 7); snap("70-sky-sunrise") }
     @Test fun skyMorning() { show(base, hour = 9); snap("71-sky-morning") }
@@ -609,7 +626,7 @@ class ScreensTest {
 
     // ---- Settings: EQUIP is what you see, CONFIG how it behaves ----
 
-    private val equipSettings = listOf("SKY", "WEATHER", "CRT FILTER", "ICON STYLE", "PARTY SIZE", "BARD", "HIJRI DATE")
+    private val equipSettings = listOf("SKY", "WEATHER", "WALLPAPER", "CRT FILTER", "ICON STYLE", "PARTY SIZE", "BARD", "HIJRI DATE")
     private val configSettings =
         listOf("OPEN APPS", "SWIPE DOWN", "DOUBLE TAP LOCK", "ITEMS OPENS", "SOUND", "HAPTICS", "MOTION", "ROTATE", "STEP GOAL")
 
@@ -667,7 +684,11 @@ class ScreensTest {
             return events.last()
         }
         assertEquals(UiEvent.SetPalette(WindowPalette.ROSE), pick("ROSE"))
+        assertEquals(UiEvent.SetLand(Land.TOWN), pick("TOWN"))
+        assertEquals(UiEvent.SetLand(Land.SEA), pick("SEA"))
         assertEquals(UiEvent.SetSky(Sky.NIGHT), pick("NIGHT"))
+        assertEquals(UiEvent.UseLiveWallpaper, pick("LIVE"))
+        assertEquals(UiEvent.UseLockPicture, pick("STILL"))
         assertEquals(UiEvent.SetPixelIcons(false), pick("ORIGINAL"))
         assertEquals(UiEvent.SetPartySize(8), pick("8"))
     }

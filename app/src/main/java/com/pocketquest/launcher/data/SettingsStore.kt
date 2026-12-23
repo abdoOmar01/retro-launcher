@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.LogEntry
 import com.pocketquest.launcher.model.Motion
 import com.pocketquest.launcher.model.PlacedWidget
@@ -35,6 +36,7 @@ class SettingsStore(private val context: Context) {
         val rotate = booleanPreferencesKey("rotate")
         val motion = stringPreferencesKey("motion")
         val searchKeyboard = booleanPreferencesKey("search_keyboard")
+        val land = stringPreferencesKey("land")
         val sky = stringPreferencesKey("sky")
         val weather = booleanPreferencesKey("weather")
         val weatherReport = stringPreferencesKey("weather_report")
@@ -86,6 +88,7 @@ class SettingsStore(private val context: Context) {
             rotate = this[Keys.rotate] ?: true,
             motion = this[Keys.motion]?.let { name -> Motion.entries.firstOrNull { it.name == name } } ?: Motion.AUTO,
             searchKeyboard = this[Keys.searchKeyboard] ?: true,
+            land = this[Keys.land]?.let { name -> Land.entries.firstOrNull { it.name == name } } ?: Land.PEAKS,
             sky = this[Keys.sky]?.let { name -> Sky.entries.firstOrNull { it.name == name } } ?: Sky.TIME,
             weather = this[Keys.weather] ?: false,
             partySize = Settings.clampPartySize(this[Keys.partySize] ?: 4),
@@ -117,6 +120,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.rotate] = next.rotate
             p[Keys.motion] = next.motion.name
             p[Keys.searchKeyboard] = next.searchKeyboard
+            p[Keys.land] = next.land.name
             p[Keys.sky] = next.sky.name
             p[Keys.weather] = next.weather
             p[Keys.partySize] = next.partySize

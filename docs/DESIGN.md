@@ -65,8 +65,28 @@ on `#F0E8C8`.
 | SNOW | 71–77, 85, 86 | 60% | swaying flakes |
 | STORM | 95–99 | 100% | heavy rain; one 16% white flash with a bolt, at least 8 s apart |
 
+**Scenes** (EQUIP > SCENE, `ui/components/Lands.kt`). Three layers each, back to front:
+
+| Name | Back (3dp a second) | Middle (8dp) | Front (18dp) |
+|---|---|---|---|
+| PEAKS (default) | ridge | ridge | ridge |
+| SEA | islands on the horizon | water with the light of the sun or moon on it, a ship | waves with foam |
+| DESERT | mesas | dunes, shaded on one side | dunes with cacti |
+| FOREST | hills | small pines | tall pines |
+| TOWN | hills | roofs that touch, a castle now and then (5dp) | houses, trees and a green |
+
+Shapes come from their column alone, so the land has no end and never flickers. PEAKS uses the colors of the
+sky table; the others have colors for noon and lean towards those of PEAKS at night, at dawn and dusk and
+under grey skies. In TOWN the windows are lit (`#F8D070`) while it is less than 60% light. The back layer of the newer
+lands is never under 58 blocks (174dp) high, so the sun and moon always have something to set behind.
+
+**Lock screen** (EQUIP > LOCK SCREEN, `wallpaper/`): the same scenery with blocks 1.4 times as big (rounded to
+whole screen pixels) and the land at its full height, as no windows cover it. No CRT filter. STILL is
+one picture for the lock screen only. LIVE moves about 10 steps a second while it is visible; it is redrawn once a minute
+with less motion or in battery saver, and rests while the 16-bit home screen hides it.
+
 **Movement** (`ui/components/SkyScene.kt`): about 20 steps a second, everything to the left, as if
-travelling past. Parallax: the three ridges scroll at 3, 8 and 18dp a second, back to front, and small,
+travelling past. Parallax: the three layers of land scroll at 3, 8 and 18dp a second, back to front, and small,
 middle and big clouds drift at 10, 14 and 18dp, faster in the wind. The sun, moon and stars don't
 scroll. Clouds are always there, also with SKY on NIGHT. All of it rests with less motion.
 
@@ -105,7 +125,7 @@ Command menus open as one large window over the top half; the dialogue box stays
 
 ## Settings
 
-EQUIP is what the player sees (WINDOW COLOR, SKY, SCREEN, HOME SCREEN); CONFIG is how the launcher
+EQUIP is what the player sees (WINDOW COLOR, SCENE, SKY, LOCK SCREEN, SCREEN, HOME SCREEN); CONFIG is how the launcher
 behaves (TOUCH, FEEL, GOALS, ABOUT). A new setting goes where its effect shows, under one of those headings.
 
 - On or off: a pixel switch (gold when on), and the whole row flips it. Named choices: buttons of

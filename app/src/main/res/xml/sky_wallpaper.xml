@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EQUIP > LOCK SCREEN > LIVE, as Android's wallpaper picker lists it. -->
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:author="@string/app_name"
+    android:description="@string/sky_wallpaper_description"
+    android:thumbnail="@drawable/sky_wallpaper_thumbnail" />
