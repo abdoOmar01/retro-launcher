@@ -164,7 +164,7 @@ data class Hud(
     /** Unread notifications per app ("package#userSerial"). */
     val goldByApp: Map<String, Int> = emptyMap(),
     val quest: QuestState = QuestState.NeedsPermission,
-    /** Null while no player is active, notification access is off, or CONFIG > BARD is. */
+    /** Null while no player is active, notification access is off, or EQUIP > BARD is. */
     val bard: Bard? = null,
 ) {
     /** Unread notifications from [app]'s package in its profile. */
@@ -209,6 +209,8 @@ data class UiState(
     val letterCursor: String? = null,
     val reply: Reply? = null,
     val skills: Skills = Skills.Loading,
+    /** Pocket Quest is the phone's home app; null until Android has said. */
+    val isHomeApp: Boolean? = null,
     /** The last weather report, which may be old; null while the weather is off or not known yet. */
     val weather: Weather? = null,
     /** Android's "Remove animations" is on. */

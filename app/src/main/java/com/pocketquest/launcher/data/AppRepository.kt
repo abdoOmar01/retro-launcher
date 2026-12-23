@@ -73,7 +73,7 @@ class AppRepository(private val context: Context) {
 
     fun icon(app: AppEntry): Drawable? = infos[app.key]?.getBadgedIcon(0)
 
-    /** Android shares app shortcuts only with the default home app. */
+    /** Android shares app shortcuts only with the default home app, so this also tells whether we are it. */
     fun canReadShortcuts(): Boolean = try {
         launcherApps.hasShortcutHostPermission()
     } catch (e: SecurityException) {
@@ -179,7 +179,7 @@ class AppRepository(private val context: Context) {
     fun componentOf(app: AppEntry) = ComponentName(app.packageName, app.className)
 
     companion object {
-        /** The starting party's size; CONFIG > PARTY can make room for more. */
+        /** The starting party's size; EQUIP > PARTY SIZE can make room for more. */
         const val PARTY_SIZE = 4
 
         /** As many shortcuts per app as most launchers show. */

@@ -4,11 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,18 +22,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -46,8 +48,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -56,11 +60,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.model.Alphabet
@@ -82,8 +89,11 @@ import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
 import com.pocketquest.launcher.ui.components.BardRow
+import com.pocketquest.launcher.ui.components.PixelBar
 import com.pocketquest.launcher.ui.components.PixelHand
+import com.pocketquest.launcher.ui.components.PixelSwitch
 import com.pocketquest.launcher.ui.components.RetroButton
+import com.pocketquest.launcher.ui.components.ScrollPane
 import com.pocketquest.launcher.ui.components.SkillIcon
 import com.pocketquest.launcher.ui.components.SpriteImage
 import com.pocketquest.launcher.ui.components.Txt
@@ -449,8 +459,8 @@ private fun spellSprite(spell: Spell) = when (spell) {
 
 @Composable
 private fun ColumnScope.MagicMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
-    Txt("Spells, then your party's skills. Tap one to cast it.", Retro.body(20.sp, Retro.Mist))
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ScrollPane(Modifier.weight(1f)) {
+        SectionTitle("SPELLS", first = true)
         Spell.entries.forEach { spell ->
             Row(
                 Modifier
@@ -481,7 +491,7 @@ private fun ColumnScope.MagicMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
 @Composable
 private fun PartySkills(state: UiState, onEvent: (UiEvent) -> Unit) {
     val pixel = state.settings.pixelIcons
-    Txt("PARTY SKILLS", Retro.label(9.sp, Retro.Mist), Modifier.padding(top = 6.dp).semantics { heading() })
+    SectionTitle("PARTY SKILLS")
     when (val skills = state.skills) {
         Skills.Loading -> Txt("Reading your party's skills...", Retro.body(20.sp, Retro.Mist))
         Skills.NotHome -> {
@@ -526,66 +536,82 @@ private fun SkillButton(skill: AppShortcut, app: AppEntry, pixel: Boolean, onEve
     }
 }
 
+/** What the player sees: the windows, the sky, the screen and what is on the home screen. */
 @Composable
 private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
-    val settings = state.settings
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Txt("WINDOW COLOR", Retro.label(9.sp, Retro.Mist))
-        WindowPalette.entries.chunked(2).forEach { pair ->
+    val s = state.settings
+    ScrollPane(Modifier.weight(1f)) {
+        SectionTitle("WINDOW COLOR", first = true)
+        WindowPalette.entries.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { p ->
-                    val selected = settings.palette == p
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .height(64.dp)
-                            .inset()
-                            .border(2.dp, if (selected) Retro.Gold else Retro.Slate, RoundedCornerShape(4.dp))
-                            .retroClick("${p.label} windows${if (selected) ", selected" else ""}") { onEvent(UiEvent.SetPalette(p)) }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(40.dp)
-                                .background(Brush.verticalGradient(listOf(Retro.top(p), Retro.bottom(p))), RoundedCornerShape(4.dp))
-                                .border(2.dp, Retro.White, RoundedCornerShape(4.dp)),
-                        )
-                        Txt(p.label, Retro.label(10.sp, if (selected) Retro.Gold else Retro.White))
-                    }
-                }
+                row.forEach { p -> PaletteButton(p, selected = s.palette == p, Modifier.weight(1f)) { onEvent(UiEvent.SetPalette(p)) } }
             }
         }
-        ToggleRow(
-            "SKY",
-            (if (settings.sky == Sky.TIME) "Follows the time of day" else "Always a starry night") + ". Now: ${currentMoon().label}",
-            Sky.entries.map { it.label to (settings.sky == it) },
-        ) { i -> onEvent(UiEvent.SetSky(Sky.entries[i])) }
-        ToggleRow("WEATHER", weatherHint(state), listOf("ON" to settings.weather, "OFF" to !settings.weather)) { i ->
-            onEvent(UiEvent.SetWeather(i == 0))
-        }
-        ToggleRow("CRT FILTER", "Scanlines and vignette", listOf("ON" to settings.crt, "OFF" to !settings.crt)) { i ->
-            onEvent(UiEvent.SetCrt(i == 0))
-        }
-        ToggleRow("ICON STYLE", "How app icons are drawn", listOf("PIXEL" to settings.pixelIcons, "ORIG" to !settings.pixelIcons)) { i ->
-            onEvent(UiEvent.SetPixelIcons(i == 0))
-        }
-        state.party.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { app ->
-                    Box(Modifier.size(44.dp).inset(), contentAlignment = Alignment.Center) {
-                        AppIcon(app, settings.pixelIcons, 36.dp)
-                    }
+
+        SectionTitle("SKY")
+        ChoiceRow("SKY", "Moon: ${currentMoon().label}", Sky.entries.map { it.label to (s.sky == it) }) { onEvent(UiEvent.SetSky(Sky.entries[it])) }
+        SwitchRow("WEATHER", weatherHint(state), s.weather) { onEvent(UiEvent.SetWeather(it)) }
+
+        SectionTitle("SCREEN")
+        SwitchRow("CRT FILTER", "Scanlines and vignette", s.crt) { onEvent(UiEvent.SetCrt(it)) }
+        ChoiceRow(
+            "ICON STYLE", "On every app", listOf("PIXEL" to s.pixelIcons, "ORIGINAL" to !s.pixelIcons),
+            preview = {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    state.party.take(PREVIEW_ICONS).forEach { AppIcon(it, s.pixelIcons, 36.dp) }
                 }
-            }
+            },
+        ) { onEvent(UiEvent.SetPixelIcons(it == 0)) }
+
+        SectionTitle("HOME SCREEN")
+        ChoiceRow("PARTY SIZE", "On the home screen", Settings.PARTY_SIZES.map { "$it" to (s.partySize == it) }) {
+            onEvent(UiEvent.SetPartySize(Settings.PARTY_SIZES[it]))
         }
+        SwitchRow("BARD", "The song that is playing", s.bard) { onEvent(UiEvent.SetBard(it)) }
+        SwitchRow("HIJRI DATE", "Under the date in TIME", s.hijri) { onEvent(UiEvent.SetHijri(it)) }
+        if (s.hijri) {
+            StepperRow(
+                label = "HIJRI DAY",
+                hint = "For moon sighting",
+                value = if (s.hijriOffset > 0) "+${s.hijriOffset}" else "${s.hijriOffset}",
+                canDown = s.hijriOffset > -Settings.MAX_HIJRI_OFFSET,
+                canUp = s.hijriOffset < Settings.MAX_HIJRI_OFFSET,
+                onDown = { onEvent(UiEvent.SetHijriOffset(s.hijriOffset - 1)) },
+                onUp = { onEvent(UiEvent.SetHijriOffset(s.hijriOffset + 1)) },
+            )
+        }
+    }
+}
+
+/** Party members shown under ICON STYLE. */
+private const val PREVIEW_ICONS = 4
+
+/** A small window in the color of [p]. */
+@Composable
+private fun PaletteButton(p: WindowPalette, selected: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    Column(
+        modifier
+            .inset()
+            .border(2.dp, if (selected) Retro.Gold else Retro.Slate, RoundedCornerShape(4.dp))
+            .retroClick("${p.label} windows${if (selected) ", selected" else ""}", onClick = onPick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .background(Brush.verticalGradient(listOf(Retro.top(p), Retro.bottom(p))), RoundedCornerShape(4.dp))
+                .border(2.dp, Retro.White, RoundedCornerShape(4.dp)),
+        )
+        Txt(p.label, Retro.label(9.sp, if (selected) Retro.Gold else Retro.White), maxLines = 1)
     }
 }
 
 /** What the sky shows, with the credit Open-Meteo's license asks for. */
 private fun weatherHint(state: UiState): String = when {
-    !state.settings.weather -> "Goes online with your rough location"
+    !state.settings.weather -> "Goes online with rough location"
     state.settings.sky == Sky.NIGHT -> "Shows once SKY is TIME"
     else -> (state.weather?.kindAt(System.currentTimeMillis())?.label ?: "No report yet") + ". Weather data by Open-Meteo.com"
 }
@@ -595,18 +621,22 @@ private fun ColumnScope.StatusMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     val hud = state.hud
     val numbers = NumberFormat.getIntegerInstance()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("HP", hud.batteryPercent?.let { "$it%" } ?: "--", if (hud.charging) "Charging" else "Battery", Modifier.weight(1f)) {
-            onEvent(UiEvent.TapHp)
+        val battery = hud.batteryPercent
+        StatCard(
+            "HP", battery?.let { "$it%" } ?: "--", if (hud.charging) "Charging" else "Battery", Modifier.weight(1f),
+            bar = (battery ?: 0) / 100f, barColor = if (battery != null && battery < 20) Retro.Red else Retro.Green,
+        ) { onEvent(UiEvent.TapHp) }
+        val goal = state.settings.stepGoal
+        when (val steps = hud.steps) {
+            is StepsState.Count -> StatCard(
+                "XP", numbers.format(steps.steps), "of ${numbers.format(goal)}", Modifier.weight(1f),
+                bar = steps.steps / goal.toFloat(), spoken = "of ${numbers.format(goal)} steps",
+            ) { onEvent(UiEvent.TapSteps) }
+            StepsState.NeedsPermission -> StatCard("XP", "OFF", "Tap to start", Modifier.weight(1f), spoken = "Tap to track steps") { onEvent(UiEvent.TapSteps) }
+            StepsState.NoSensor -> StatCard("XP", "--", "No sensor", Modifier.weight(1f), spoken = "No step sensor") { onEvent(UiEvent.TapSteps) }
         }
-        val (xp, xpSub) = when (val s = hud.steps) {
-            is StepsState.Count -> numbers.format(s.steps) to "of ${numbers.format(state.settings.stepGoal)} steps"
-            StepsState.NeedsPermission -> "OFF" to "Tap to track steps"
-            StepsState.NoSensor -> "--" to "No step sensor"
-        }
-        StatCard("XP", xp, xpSub, Modifier.weight(1f)) { onEvent(UiEvent.TapSteps) }
-        StatCard("GOLD", hud.gold?.toString() ?: "--", if (hud.gold == null) "Tap to enable" else "Unread", Modifier.weight(1f)) {
-            onEvent(UiEvent.TapGold)
-        }
+        val off = hud.gold == null
+        StatCard("GOLD", if (off) "OFF" else hud.gold.toString(), if (off) "Tap to start" else "Unread", Modifier.weight(1f)) { onEvent(UiEvent.TapGold) }
     }
     if (state.settings.bard) {
         val song = hud.bard
@@ -627,8 +657,8 @@ private fun ColumnScope.StatusMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     if (hud.quest == QuestState.NeedsPermission) {
         RetroButton("SHOW CALENDAR QUESTS", Modifier.fillMaxWidth()) { onEvent(UiEvent.TapQuest) }
     }
-    Txt("ADVENTURE LOG", Retro.label(9.sp, Retro.Mist))
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SectionTitle("ADVENTURE LOG", first = true)
+    ScrollPane(Modifier.weight(1f), spacing = 4.dp) {
         if (state.log.isEmpty()) Txt("Your adventure has not begun. Open an app!", Retro.body(20.sp, Retro.Mist))
         state.log.forEach { entry ->
             val app = state.apps.firstOrNull { it.key == entry.appKey }
@@ -645,61 +675,60 @@ private fun ColumnScope.StatusMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     }
 }
 
+/** One of the vital signs. The three are equally tall: those without a [bar] leave its room empty. */
 @Composable
-private fun StatCard(label: String, value: String, sub: String, modifier: Modifier, onTap: (() -> Unit)? = null) {
+private fun StatCard(
+    label: String,
+    value: String,
+    sub: String,
+    modifier: Modifier,
+    bar: Float? = null,
+    barColor: Color = Retro.Gold,
+    spoken: String = sub,
+    onTap: () -> Unit,
+) {
     Column(
-        modifier
-            .inset()
-            .then(if (onTap != null) Modifier.retroClick("$label: $value. $sub", onClick = onTap) else Modifier)
-            .padding(10.dp),
+        modifier.inset().retroClick("$label: $value. $spoken", onClick = onTap).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Txt(label, Retro.label(9.sp, Retro.Gold))
         Txt(value, Retro.label(13.sp), maxLines = 1, shrinkToFit = true)
-        Txt(sub, Retro.body(18.sp, Retro.Mist), maxLines = 2)
+        Txt(sub, Retro.body(18.sp, Retro.Mist), maxLines = 1, shrinkToFit = true)
+        if (bar != null) PixelBar(bar, barColor, Modifier.fillMaxWidth(), height = 8.dp) else Spacer(Modifier.height(8.dp))
     }
 }
 
+/** How the launcher behaves: touch, sound and motion, goals, and the app itself. */
 @Composable
 private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
     val s = state.settings
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ToggleRow("SOUND", "Chiptune blips", listOf("ON" to s.sound, "OFF" to !s.sound)) { onEvent(UiEvent.SetSound(it == 0)) }
-        ToggleRow("HAPTICS", "Buzz on select", listOf("ON" to s.haptics, "OFF" to !s.haptics)) { onEvent(UiEvent.SetHaptics(it == 0)) }
-        ToggleRow("LAUNCH", "Taps to open an app", listOf("1" to s.singleTapLaunch, "2" to !s.singleTapLaunch)) {
+    ScrollPane(Modifier.weight(1f)) {
+        // The first thing to do, until it is done.
+        if (state.isHomeApp == false) {
+            RetroButton("SET AS HOME APP", Modifier.fillMaxWidth().height(52.dp), filled = true, size = 10.sp) { onEvent(UiEvent.SetAsHome) }
+        }
+
+        SectionTitle("TOUCH", first = state.isHomeApp != false)
+        ChoiceRow("OPEN APPS", "In PARTY and ITEMS", listOf("1 TAP" to s.singleTapLaunch, "2 TAPS" to !s.singleTapLaunch)) {
             onEvent(UiEvent.SetSingleTap(it == 0))
         }
-        ToggleRow(
-            "MOTION",
-            if (s.motion == Motion.AUTO) "Follows Android: ${if (state.reduceMotion) "less" else "full"}" else "Typing, blinking, wipes",
+        ChoiceRow("SWIPE DOWN", "On the home screen", listOf("LETTERS" to s.letters, "ANDROID" to !s.letters)) { onEvent(UiEvent.SetLetters(it == 0)) }
+        SwitchRow("DOUBLE TAP LOCK", "Tap the sky twice", s.doubleTapLock) { onEvent(UiEvent.SetDoubleTapLock(it)) }
+        ChoiceRow(
+            "ITEMS OPENS", if (s.searchKeyboard) "Ready to type" else "On the list",
+            listOf("SEARCH" to s.searchKeyboard, "LIST" to !s.searchKeyboard),
+        ) { onEvent(UiEvent.SetSearchKeyboard(it == 0)) }
+
+        SectionTitle("FEEL")
+        SwitchRow("SOUND", "Chiptune blips", s.sound) { onEvent(UiEvent.SetSound(it)) }
+        SwitchRow("HAPTICS", "Buzz on select", s.haptics) { onEvent(UiEvent.SetHaptics(it)) }
+        ChoiceRow(
+            "MOTION", if (s.motion == Motion.AUTO) "Follows Android" else "How much moves",
             Motion.entries.map { it.label to (s.motion == it) },
         ) { onEvent(UiEvent.SetMotion(Motion.entries[it])) }
-        ToggleRow("SEARCH", "When ITEMS opens", listOf("KEYS" to s.searchKeyboard, "LIST" to !s.searchKeyboard)) {
-            onEvent(UiEvent.SetSearchKeyboard(it == 0))
-        }
-        ToggleRow("PARTY", "Members on the home screen", Settings.PARTY_SIZES.map { "$it" to (s.partySize == it) }) {
-            onEvent(UiEvent.SetPartySize(Settings.PARTY_SIZES[it]))
-        }
-        ToggleRow("DOUBLE TAP", "Double tap the sky", listOf("LOCK" to s.doubleTapLock, "OFF" to !s.doubleTapLock)) {
-            onEvent(UiEvent.SetDoubleTapLock(it == 0))
-        }
-        ToggleRow("SWIPE DOWN", "On the home screen", listOf("LETTERS" to s.letters, "ANDROID" to !s.letters)) {
-            onEvent(UiEvent.SetLetters(it == 0))
-        }
-        ToggleRow("BARD", "The song that is playing", listOf("ON" to s.bard, "OFF" to !s.bard)) { onEvent(UiEvent.SetBard(it == 0)) }
-        ToggleRow("HIJRI DATE", "Under the date in TIME", listOf("ON" to s.hijri, "OFF" to !s.hijri)) { onEvent(UiEvent.SetHijri(it == 0)) }
-        if (s.hijri) {
-            StepperRow(
-                label = "HIJRI DAY",
-                hint = "If your month starts by sighting",
-                value = if (s.hijriOffset > 0) "+${s.hijriOffset}" else "${s.hijriOffset}",
-                canDown = s.hijriOffset > -Settings.MAX_HIJRI_OFFSET,
-                canUp = s.hijriOffset < Settings.MAX_HIJRI_OFFSET,
-                onDown = { onEvent(UiEvent.SetHijriOffset(s.hijriOffset - 1)) },
-                onUp = { onEvent(UiEvent.SetHijriOffset(s.hijriOffset + 1)) },
-            )
-        }
-        ToggleRow("ROTATE", "Turn with the phone", listOf("ON" to s.rotate, "OFF" to !s.rotate)) { onEvent(UiEvent.SetRotate(it == 0)) }
+        SwitchRow("ROTATE", "Turn with the phone", s.rotate) { onEvent(UiEvent.SetRotate(it)) }
+
+        SectionTitle("GOALS")
         StepperRow(
             label = "STEP GOAL",
             hint = "XP for a full bar",
@@ -709,9 +738,112 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
             onDown = { onEvent(UiEvent.SetStepGoal(s.stepGoal - Settings.STEP_GOAL_STEP)) },
             onUp = { onEvent(UiEvent.SetStepGoal(s.stepGoal + Settings.STEP_GOAL_STEP)) },
         )
-        RetroButton("SET AS HOME APP", Modifier.fillMaxWidth().height(52.dp), filled = true, size = 10.sp) { onEvent(UiEvent.SetAsHome) }
+
+        SectionTitle("ABOUT")
+        if (state.isHomeApp == true) {
+            SettingRow {
+                RowText("HOME APP", "Pocket Quest", Modifier.weight(1f))
+                RetroButton("CHANGE", description = "Change the home app") { onEvent(UiEvent.SetAsHome) }
+            }
+        }
+        val context = LocalContext.current
+        val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+        Txt("Pocket Quest $version".trim(), Retro.body(18.sp, Retro.Mist))
         Txt("Fonts: Press Start 2P and VT323, SIL Open Font License.", Retro.body(18.sp, Retro.Mist))
     }
+}
+
+/** Names a group of rows. All but the [first] keep some distance from the group before. */
+@Composable
+private fun SectionTitle(text: String, first: Boolean = false) {
+    Txt(text, Retro.label(9.sp, Retro.Mist), Modifier.padding(top = if (first) 0.dp else 8.dp).semantics { heading() })
+}
+
+/** The dark panel every setting sits in. */
+@Composable
+private fun SettingRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).inset().then(modifier).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun RowText(label: String, hint: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Txt(label, Retro.label(10.sp))
+        Txt(hint, Retro.body(18.sp, Retro.Mist))
+    }
+}
+
+/** A setting that is on or off. The whole row is the switch. */
+@Composable
+private fun SwitchRow(label: String, hint: String, on: Boolean, onSwitch: (Boolean) -> Unit) {
+    SettingRow(
+        Modifier.toggleable(on, remember { MutableInteractionSource() }, indication = null, role = Role.Switch, onValueChange = onSwitch),
+    ) {
+        RowText(label, hint, Modifier.weight(1f))
+        // TalkBack says on or off by itself.
+        Txt(if (on) "ON" else "OFF", Retro.label(9.sp, if (on) Retro.Gold else Retro.Mist), Modifier.clearAndSetSemantics { })
+        PixelSwitch(on)
+    }
+}
+
+/**
+ * A row with [controls] as wide as [width] beside its label, or below it where they would
+ * squeeze the label (large text, narrow screens). [below] comes last, under both.
+ */
+@Composable
+private fun RoomyRow(
+    label: String,
+    hint: String,
+    width: Dp,
+    below: (@Composable () -> Unit)? = null,
+    controls: @Composable RowScope.(beside: Boolean) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 56.dp).inset().padding(horizontal = 10.dp, vertical = 8.dp)) {
+        val beside = maxWidth - width - 8.dp >= labelWidth(label, 10.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RowText(label, hint, Modifier.weight(1f))
+                if (beside) controls(true)
+            }
+            if (!beside) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { controls(false) }
+            }
+            below?.invoke()
+        }
+    }
+}
+
+/** The label font is one size wide per letter. Android scales large sizes less, so the letter is scaled, not the word. */
+@Composable
+private fun labelWidth(text: String, size: TextUnit): Dp = with(LocalDensity.current) { size.toDp() } * text.length
+
+/** A setting with named choices, all equally wide. [preview] shows what the choice does. */
+@Composable
+private fun ChoiceRow(
+    label: String,
+    hint: String,
+    options: List<Pair<String, Boolean>>,
+    preview: (@Composable () -> Unit)? = null,
+    onPick: (Int) -> Unit,
+) {
+    val button = (labelWidth(options.maxBy { it.first.length }.first, 9.sp) + 20.dp).coerceAtLeast(52.dp)
+    RoomyRow(label, hint, button * options.size + 8.dp * (options.size - 1), preview) { beside ->
+        options.forEachIndexed { i, (text, on) -> ChoiceButton(text, on, if (beside) Modifier.width(button) else Modifier.weight(1f)) { onPick(i) } }
+    }
+}
+
+@Composable
+private fun ChoiceButton(text: String, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    RetroButton(text, modifier.semantics { selected = on }, selected = on, onClick = onPick)
 }
 
 /** A setting with a value and - / + buttons, such as the step goal. */
@@ -725,35 +857,13 @@ private fun StepperRow(
     onDown: () -> Unit,
     onUp: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).inset().padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Txt(label, Retro.label(10.sp))
-            Txt(hint, Retro.body(18.sp, Retro.Mist))
-        }
-        RetroButton("-", Modifier.widthIn(min = 44.dp), enabled = canDown, description = "Lower $label") { onDown() }
-        Txt(value, Retro.label(10.sp, Retro.Gold), Modifier.widthIn(min = 56.dp), maxLines = 1, align = TextAlign.Center)
-        RetroButton("+", Modifier.widthIn(min = 44.dp), enabled = canUp, description = "Raise $label") { onUp() }
+    val number = labelWidth(value, 10.sp).coerceAtLeast(56.dp)
+    RoomyRow(label, hint, STEP_BUTTON * 2 + number + 16.dp) { beside ->
+        val button = if (beside) Modifier.width(STEP_BUTTON) else Modifier.weight(1f)
+        RetroButton("-", button, enabled = canDown, description = "Lower $label") { onDown() }
+        Txt(value, Retro.label(10.sp, Retro.Gold), Modifier.width(number), maxLines = 1, align = TextAlign.Center)
+        RetroButton("+", button, enabled = canUp, description = "Raise $label") { onUp() }
     }
 }
 
-@Composable
-private fun ToggleRow(label: String, hint: String, options: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).inset().padding(horizontal = 10.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Txt(label, Retro.label(10.sp))
-            Txt(hint, Retro.body(18.sp, Retro.Mist))
-        }
-        options.forEachIndexed { i, (text, on) ->
-            RetroButton(text, Modifier.widthIn(min = if (text.length > 2) 64.dp else 52.dp), selected = on) { onPick(i) }
-        }
-    }
-}
-
+private val STEP_BUTTON = 48.dp

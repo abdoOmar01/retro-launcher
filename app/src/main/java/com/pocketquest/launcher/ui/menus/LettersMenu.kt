@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -56,6 +58,7 @@ import com.pocketquest.launcher.ui.components.AppIcon
 import com.pocketquest.launcher.ui.components.BardRow
 import com.pocketquest.launcher.ui.components.PixelBar
 import com.pocketquest.launcher.ui.components.RetroButton
+import com.pocketquest.launcher.ui.components.ScrollArrows
 import com.pocketquest.launcher.ui.components.SpriteImage
 import com.pocketquest.launcher.ui.components.Txt
 import com.pocketquest.launcher.ui.components.inset
@@ -89,12 +92,16 @@ internal fun ColumnScope.LettersMenu(state: UiState, onEvent: (UiEvent) -> Unit,
     }
     val now = System.currentTimeMillis()
     val (ongoing, unread) = letters.partition { it.ongoing }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(unread, key = { it.key }) { LetterRow(it, state, now, onEvent) }
-        if (ongoing.isNotEmpty()) {
-            item(key = "ongoing") { Txt("ONGOING", Retro.label(9.sp, Retro.Mist), Modifier.padding(top = 4.dp).semantics { heading() }) }
-            items(ongoing, key = { it.key }) { LetterRow(it, state, now, onEvent) }
+    val list = rememberLazyListState()
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(unread, key = { it.key }) { LetterRow(it, state, now, onEvent) }
+            if (ongoing.isNotEmpty()) {
+                item(key = "ongoing") { Txt("ONGOING", Retro.label(9.sp, Retro.Mist), Modifier.padding(top = 4.dp).semantics { heading() }) }
+                items(ongoing, key = { it.key }) { LetterRow(it, state, now, onEvent) }
+            }
         }
+        ScrollArrows(list)
     }
 }
 

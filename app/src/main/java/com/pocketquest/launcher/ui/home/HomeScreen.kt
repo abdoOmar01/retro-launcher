@@ -549,7 +549,12 @@ private fun TimeWindow(settings: Settings, modifier: Modifier, onTap: () -> Unit
     ) {
         // A second date fills the window: on short screens and with large text the label makes room for it.
         val roomForLabel = hijri == null || maxHeight >= with(LocalDensity.current) { 74.sp.toDp() } + 6.dp
-        Column(verticalArrangement = Arrangement.spacedBy(if (hijri == null) 4.dp else 2.dp)) {
+        // Standing up, the window's height is given: two dates spread over all of it.
+        val spread = hijri != null && roomForLabel && constraints.hasFixedHeight
+        Column(
+            if (spread) Modifier.fillMaxHeight() else Modifier,
+            verticalArrangement = if (spread) Arrangement.SpaceBetween else Arrangement.spacedBy(if (hijri == null) 4.dp else 2.dp),
+        ) {
             if (roomForLabel) Txt("TIME", Retro.label(9.sp, Retro.Gold))
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 // Measured last, so it shrinks before AM or PM is cut off.

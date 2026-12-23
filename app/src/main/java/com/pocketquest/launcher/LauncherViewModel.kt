@@ -194,6 +194,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         startSteps()
         // Back from Android's home-app picker or an app update: the skills may have changed.
         if (_state.value.menu == Menu.MAGIC) refreshSkills()
+        refreshHomeApp()
         viewModelScope.launch { refreshQuest() }
         refreshBard()
         if (notificationAccessEnabled(context)) {
@@ -523,13 +524,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         armedSlot = -1
         _state.update { it.home().copy(menu = menu) }
         if (menu == Menu.MAGIC) refreshSkills()
+        if (menu == Menu.CONFIG) refreshHomeApp()
         say(
             when (menu) {
                 Menu.ITEMS -> "Your bag holds ${_state.value.bagApps.size} items. Tap one to inspect, tap again to use."
                 Menu.MAGIC -> "Which spell will you cast? Your party has skills too."
-                Menu.EQUIP -> "Change your gear: window color, sky, weather, CRT filter and icons."
+                Menu.EQUIP -> "Change your gear: how your world looks, and what your home screen shows."
                 Menu.STATUS -> "Your vital signs, read from the phone."
-                Menu.CONFIG -> "Adjust how this world behaves."
+                Menu.CONFIG -> "Adjust how this world behaves: touch, sound, motion and goals."
                 Menu.LETTERS -> lettersLine()
             },
         )
@@ -956,6 +958,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             send(if (skill == null) Effect.Launch(app) else Effect.LaunchSkill(skill, app))
             delay(1_500)
             _state.update { if (it.launching?.key == app.key) it.copy(launching = null) else it }
+        }
+    }
+
+    private fun refreshHomeApp() {
+        viewModelScope.launch {
+            val home = withContext(Dispatchers.IO) { apps.canReadShortcuts() }
+            _state.update { it.copy(isHomeApp = home) }
         }
     }
 

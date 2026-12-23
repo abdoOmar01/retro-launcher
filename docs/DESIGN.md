@@ -81,9 +81,9 @@ and inside the border, and a hard drop shadow offset 4px right and 6px down.
 
 ## Home screen (portrait, 390×844 reference)
 
-1. **Party** (top-left): 4 favorite apps (CONFIG > PARTY: 6 or 8). Each has a pixel icon portrait, a name, `LV n` and a level-progress bar, and a gold badge with its unread count. Six use short rows; eight (and six on its side) use two columns of tiles.
+1. **Party** (top-left): 4 favorite apps (EQUIP > PARTY SIZE: 6 or 8). Each has a pixel icon portrait, a name, `LV n` and a level-progress bar, and a gold badge with its unread count. Six use short rows; eight (and six on its side) use two columns of tiles.
 2. **Commands** (top-right): ITEMS · MAGIC · EQUIP · STATUS · CONFIG · PORTAL.
-3. **GOLD**: unread notification count; tap for LETTERS. **TIME**: clock and date, and the Hijri date (`model/Hijri.kt`) when CONFIG > HIJRI DATE is on, for which the label gives way on short screens; tap to open the clock app.
+3. **GOLD**: unread notification count; tap for LETTERS. **TIME**: clock and date, and the Hijri date (`model/Hijri.kt`) when EQUIP > HIJRI DATE is on, for which the label gives way on short screens; tap to open the clock app.
 4. **HUD**: HP = battery % (tap for the battery page), XP = steps today toward a goal (CONFIG > STEP GOAL).
 5. **Next quest**: next calendar event; tap to open the calendar.
 6. **Swipe-up hint** for ITEMS, over the sky (night, dawn, day or dusk; see Palette) and pixel mountains.
@@ -99,9 +99,21 @@ Command menus open as one large window over the top half; the dialogue box stays
 - POUCHES: a row above the ITEMS list (beside the title when on its side): ALL, each pouch, + NEW, and EDIT for the open one. The row steps aside while searching.
 - BACK closes a menu (cancel sound). Swipe up from home opens ITEMS; swipe down opens LETTERS, or Android's notification shade while GOLD is off or CONFIG > SWIPE DOWN is ANDROID.
 - LETTERS (not in the command list): one inset panel per notification with the app's icon (a sealed envelope for senders outside ITEMS), its name in gold, age, title and two lines of text, in Android's order, then ONGOING. Tap unfolds (gold frame, full text, OPEN / REPLY / the notification's own buttons / DISMISS), a second tap opens; a sideways swipe dismisses. DISMISS ALL and ANDROID (the real shade) sit on top, or beside the title on its side. REPLY puts a text box on top, clear of the keyboard; BACK leaves the reply first.
-- Double tap on the sky (not on a window) locks the phone, if CONFIG > DOUBLE TAP is LOCK and the lock accessibility service is on.
+- Double tap on the sky (not on a window) locks the phone, if CONFIG > DOUBLE TAP LOCK is on and the lock accessibility service is on.
 - Long-press any app for a small window with USE / EQUIP (or REMOVE for party members) / HIDE or SHOW / INFO / DROP, and POUCH.
 - Swipe left, or the PORTAL command, opens PORTAL; swipe right, Back or Home returns.
+
+## Settings
+
+EQUIP is what the player sees (WINDOW COLOR, SKY, SCREEN, HOME SCREEN); CONFIG is how the launcher
+behaves (TOUCH, FEEL, GOALS, ABOUT). A new setting goes where its effect shows, under one of those headings.
+
+- On or off: a pixel switch (gold when on), and the whole row flips it. Named choices: buttons of
+  equal width, gold frame on the chosen one. Numbers: - and +.
+- Choices and numbers go below the label where they would squeeze it (large text, narrow screens).
+- While Pocket Quest is not the home app, a gold SET AS HOME APP button leads CONFIG; after that, ABOUT has it.
+- A gold arrow shows while a menu has more to scroll to: on the window's frame for below, in the gap
+  under the title for above. ITEMS has its A–Z strip instead.
 
 ## PORTAL
 

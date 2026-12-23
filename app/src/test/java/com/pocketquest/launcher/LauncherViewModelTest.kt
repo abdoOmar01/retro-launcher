@@ -181,6 +181,19 @@ class LauncherViewModelTest {
         vm.waitFor("skills") { it.skills == Skills.NotHome }
     }
 
+    @Test fun `CONFIG knows whether this is the home app, also after coming back from Android's picker`() {
+        val launcherApps = Shadow.extract<ShadowLauncherApps>(app.getSystemService(LauncherApps::class.java))
+        launcherApps.setHasShortcutHostPermission(false)
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        assertNull(vm.state.value.isHomeApp)
+        vm.onEvent(UiEvent.OpenMenu(Menu.CONFIG))
+        vm.waitFor("not the home app") { it.isHomeApp == false }
+        launcherApps.setHasShortcutHostPermission(true)
+        vm.onResume()
+        vm.waitFor("the home app") { it.isHomeApp == true }
+    }
+
     @Test fun `MAGIC reads the party's skills once it is the home app`() {
         Shadow.extract<ShadowLauncherApps>(app.getSystemService(LauncherApps::class.java)).setHasShortcutHostPermission(true)
         val vm = newVm()
