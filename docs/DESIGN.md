@@ -82,8 +82,8 @@ lands is never under 58 blocks (174dp) high, so the sun and moon always have som
 
 **Lock screen** (EQUIP > LOCK SCREEN, `wallpaper/`): the same scenery with blocks 1.4 times as big (rounded to
 whole screen pixels) and the land at its full height, as no windows cover it. No CRT filter. STILL is
-one picture for the lock screen only. LIVE moves about 10 steps a second while it is visible; it is redrawn once a minute
-with less motion or in battery saver, and rests while the 16-bit home screen hides it.
+one picture for the lock screen only. LIVE moves about 10 steps a second while it is visible (5 in battery saver); it is redrawn
+once a minute with less motion, and rests while the 16-bit home screen hides it, but never on a locked phone.
 
 **Movement** (`ui/components/SkyScene.kt`): about 20 steps a second, everything to the left, as if
 travelling past. Parallax: the three layers of land scroll at 3, 8 and 18dp a second, back to front, and small,
@@ -98,6 +98,9 @@ and inside the border, and a hard drop shadow offset 4px right and 6px down.
 - **Press Start 2P** (OFL): labels, names, numbers. 9, 10, 11, 14, 16 px.
 - **VT323** (OFL): body text, lists, dialogue. 18–26 px.
 - Both are bundled in the app (Phase 2); the mockup loads them from Google Fonts.
+- **Pocket Naskh** (our own, `tools/font/`): Arabic, in joined Naskh letters. 16 pixels to the em, so beside Press
+  Start 2P (8 pixels) it is set at twice the size and the pixels match. Upright strokes are 2 pixels wide and level
+  ones 1, as in Press Start 2P. A line whose letters are mostly Arabic is read from the right.
 
 ## Home screen (portrait, 390×844 reference)
 

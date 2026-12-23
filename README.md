@@ -44,6 +44,10 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 <td align="center" width="33%"><img src="docs/screenshots/122-home-desert.png" alt="The home screen in the desert, with mesas, dunes and cacti"><br><b>SCENE: DESERT</b></td>
 <td align="center" width="33%"><img src="docs/screenshots/130-lock-town-night.png" alt="The lock screen wallpaper: a town at night under the moon"><br><b>LOCK SCREEN</b> wallpaper</td>
 </tr>
+<tr>
+<td align="center" width="33%"><img src="docs/screenshots/140-arabic-party.png" alt="The party with Arabic app names in pixel letters"><br><b>ARABIC</b> names</td>
+<td align="center" width="33%"><img src="docs/screenshots/145-arabic-letters.png" alt="An Arabic notification in LETTERS"><br><b>ARABIC</b> letters</td>
+</tr>
 </table>
 
 The moon in the sky has the shape of the real one that night:
@@ -71,6 +75,7 @@ It works on its side too:
   three layers of land drift past, the near ones fastest. Turn on the weather and your real
   clouds, rain, snow, fog and storms roll in.
 - **A Hijri date**, if you want one, under the ordinary date.
+- **Arabic in pixels**: Arabic names and messages have a pixel font of their own, drawn for this app.
 - **Chiptune sounds**, generated in code. They can be turned off.
 - **Private**: nothing goes online unless you turn on the weather, which sends only your rough location.
 
@@ -100,7 +105,8 @@ It works on its side too:
 - **SCENE** (EQUIP): PEAKS, SEA, DESERT, FOREST or TOWN. Each keeps the sun, the moon, the clouds and the weather.
 - **LOCK SCREEN** (EQUIP): your scene as the wallpaper behind Android's own clock and notifications. **STILL** puts a
   picture of it there, as the sky looks now; tap it again for a new one. **LIVE** opens Android's preview of a live
-  wallpaper that follows your scene, the time of day and the last weather report.
+  wallpaper that follows your scene, the time of day and the weather. Once it has been on screen, the line under
+  WALLPAPER says how it went, such as why it stands still.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG** is how it behaves: one or two taps to open, what a swipe down opens, double tap to
   lock, how ITEMS opens, sound, haptics, motion, turn with the phone, step goal, home app and version.
@@ -183,14 +189,13 @@ Every push builds a debug APK: open the latest green **Android** run in the
 ## Privacy
 
 Pocket Quest goes online for one thing only: the weather, which is off until you turn it on in
-EQUIP > WEATHER. While it is on and the home screen is showing, it asks
+EQUIP > WEATHER. While it is on and the home screen or the LIVE wallpaper is showing, it asks
 [Open-Meteo](https://open-meteo.com) for the weather about every half hour. That request carries
 your approximate location, rounded to about 10 km, and no account, name or device id; like any
-website, Open-Meteo also sees your IP address. The location is not stored. The last report (the
-weather and the times of sunrise and sunset) is, and turning WEATHER off deletes it.
-
-The lock screen wallpaper never goes online. LIVE shows the last saved report while that is under
-three hours old.
+website, Open-Meteo also sees your IP address. That rounded location is kept on the phone with the
+last report (the weather and the times of sunrise and sunset), so the weather goes on for the last known
+place while the phone's location is off. Turning WEATHER off deletes both. If you take the location
+permission away, nothing is asked. Android's own backup, if you use it, includes the launcher's settings and these.
 
 Nothing else leaves the phone. GOLD uses notification access
 to count unread notifications (in total, and per app for the badges on party members).
@@ -207,9 +212,9 @@ event's title and time.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
 - How much battery the moving scenery uses has not been measured yet, on the home screen or as a live wallpaper.
-  The live wallpaper moves only while it can be seen, and keeps still in battery saver.
-- Android doesn't let apps replace the lock screen itself, only its wallpaper. LIVE and STILL have not been tried on a
-  real phone yet. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
+  The live wallpaper moves only while it can be seen, and at half speed in battery saver.
+- Android doesn't let apps replace the lock screen itself, only its wallpaper. On the first phone LIVE was
+  tried on (a Tecno, with 0.7.0) it stood still; 0.8.0 has fixes that have not been confirmed there yet. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
 - Before Android 14 a live wallpaper is always the home screen's too, so LIVE also shows behind PORTAL's widgets.
 - STILL doesn't change with the time of day, the weather or a new scene until you tap it again.
 - The moon's phase is the real one, drawn as the northern half of the world sees it. Its path is not: it is up from
@@ -226,7 +231,7 @@ event's title and time.
   pop-up notifications keep Android's look.
 - LETTERS shows text only, no pictures or custom layouts. Android 15 and later may hide
   sensitive text, such as login codes, from it. Characters the pixel fonts lack appear in the
-  phone's font.
+  phone's font; so does Arabic script with letters that only other languages use, such as Urdu's.
 - Opening Android's shade uses the same call other launchers use to open the notification shade; a phone
   that refuses it falls back to the double tap to lock service if that is on, and otherwise
   does nothing.
@@ -277,6 +282,7 @@ mockup/                    Phase 1 HTML mockup (open mockup/index.html)
 docs/DESIGN.md             design spec
 docs/RELEASING.md          release key, signed builds, tagged releases
 licenses/                  font licenses (SIL OFL)
+tools/font/                the Arabic pixel font: its letters as text, and the script that builds it
 ```
 
 </details>
