@@ -39,6 +39,11 @@ are **MAGIC**, and battery, steps and notifications show up as **HP**, **XP** an
 <td align="center" width="33%"><img src="docs/screenshots/70-sky-sunrise.png" alt="The home screen at sunrise, the sun coming up from behind the mountains"><br><b>SUNRISE</b></td>
 <td align="center" width="33%"><img src="docs/screenshots/84-weather-rain.png" alt="The home screen on a rainy afternoon"><br><b>WEATHER</b></td>
 </tr>
+<tr>
+<td align="center" width="33%"><img src="docs/screenshots/121-home-sea.png" alt="The home screen by the sea at sunset, with a sailing ship"><br><b>SCENE: SEA</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/122-home-desert.png" alt="The home screen in the desert, with mesas, dunes and cacti"><br><b>SCENE: DESERT</b></td>
+<td align="center" width="33%"><img src="docs/screenshots/130-lock-town-night.png" alt="The lock screen wallpaper: a town at night under the moon"><br><b>LOCK SCREEN</b> wallpaper</td>
+</tr>
 </table>
 
 The moon in the sky has the shape of the real one that night:
@@ -61,8 +66,9 @@ It works on its side too:
 - **Pouches**: folders for your apps.
 - **Fast app search**: swipe up and type; initials work too ("gm" finds Google Maps).
 - **Your colors**: six window colors, an optional CRT filter, and pixel or original icons.
+- **Five scenes**: peaks, sea, desert, forest and town, behind your windows and, if you like, on your lock screen.
 - **A living sky**: the sun crosses the sky by day and the moon, in its real phase, by night, while clouds and
-  three rows of mountains drift past, the near ones fastest. Turn on the weather and your real
+  three layers of land drift past, the near ones fastest. Turn on the weather and your real
   clouds, rain, snow, fog and storms roll in.
 - **A Hijri date**, if you want one, under the ordinary date.
 - **Chiptune sounds**, generated in code. They can be turned off.
@@ -88,9 +94,13 @@ It works on its side too:
 - **MAGIC**: LIGHT (flashlight), ALARM, SNAP (camera), SCRY (web search), SUMMON (dialer), and
   **PARTY SKILLS**: the app shortcuts of your party members (like "New message"), up to 4 each.
   Android only shares app shortcuts with the default home app, so they appear once Pocket Quest is it.
-- **EQUIP** is what you see: window color (Azure, Ember, Moss, Dusk, Slate, Rose), sky (follows the
+- **EQUIP** is what you see: window color (Azure, Ember, Moss, Dusk, Slate, Rose), scene, sky (follows the
   time of day, or always night; it names the moon's phase too), weather (off until you turn it on),
-  CRT scanline filter, pixel or original icons, party size, BARD and the Hijri date.
+  lock screen wallpaper, CRT scanline filter, pixel or original icons, party size, BARD and the Hijri date.
+- **SCENE** (EQUIP): PEAKS, SEA, DESERT, FOREST or TOWN. Each keeps the sun, the moon, the clouds and the weather.
+- **LOCK SCREEN** (EQUIP): your scene as the wallpaper behind Android's own clock and notifications. **STILL** puts a
+  picture of it there, as the sky looks now; tap it again for a new one. **LIVE** opens Android's preview of a live
+  wallpaper that follows your scene, the time of day and the last weather report.
 - **STATUS**: HP, XP, GOLD and an adventure log of the last apps you opened.
 - **CONFIG** is how it behaves: one or two taps to open, what a swipe down opens, double tap to
   lock, how ITEMS opens, sound, haptics, motion, turn with the phone, step goal, home app and version.
@@ -179,6 +189,9 @@ your approximate location, rounded to about 10 km, and no account, name or devic
 website, Open-Meteo also sees your IP address. The location is not stored. The last report (the
 weather and the times of sunrise and sunset) is, and turning WEATHER off deletes it.
 
+The lock screen wallpaper never goes online. LIVE shows the last saved report while that is under
+three hours old.
+
 Nothing else leaves the phone. GOLD uses notification access
 to count unread notifications (in total, and per app for the badges on party members).
 LETTERS uses it to show them: what they say is read only while that window is open, kept in
@@ -193,7 +206,12 @@ event's title and time.
 - Tested on the JVM (rendered screens, input and ViewModel tests) and on one phone so far.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
-- How much battery the moving scenery uses has not been measured yet.
+- How much battery the moving scenery uses has not been measured yet, on the home screen or as a live wallpaper.
+  The live wallpaper moves only while it can be seen, and keeps still in battery saver.
+- Android doesn't let apps replace the lock screen itself, only its wallpaper. LIVE and STILL have not been tried on a
+  real phone yet. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
+- Before Android 14 a live wallpaper is always the home screen's too, so LIVE also shows behind PORTAL's widgets.
+- STILL doesn't change with the time of day, the weather or a new scene until you tap it again.
 - The moon's phase is the real one, drawn as the northern half of the world sees it. Its path is not: it is up from
   sunset to sunrise every night, so there is always one to see.
 - The Hijri date changes at midnight, not at sunset.
@@ -250,6 +268,7 @@ app/src/main/java/com/pocketquest/launcher/
   data/                    installed apps (LauncherApps), saved settings (DataStore)
   hud/                     battery, steps, GOLD notification counter, LETTERS, BARD, calendar, flashlight, weather
   widgets/                 hosts other apps' widgets for PORTAL
+  wallpaper/               the scenery on the lock screen, live or as a picture
   pixel/                   icon pixelation, PORTAL's mosaic frames, hand-drawn sprites, icon cache
   audio/                   chiptune generator and player
   ui/                      Compose: theme, windows, home screen, menus, PORTAL
