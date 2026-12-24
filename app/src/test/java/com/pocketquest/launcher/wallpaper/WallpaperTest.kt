@@ -8,9 +8,11 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import androidx.test.core.app.ApplicationProvider
 import com.pocketquest.launcher.model.Land
+import com.pocketquest.launcher.model.LivePace
 import com.pocketquest.launcher.model.LiveRun
 import com.pocketquest.launcher.model.MoonPhase
 import com.pocketquest.launcher.model.Settings
@@ -94,6 +96,10 @@ class WallpaperTest {
         }
         RuntimeEnvironment.setQualifiers("w392dp-h872dp-440dpi")
         save("132-lock-sharp", LockPicture(app).paint(view(Land.TOWN, 18 * 60 + 20)))
+        // Behind the title in Google Play's feature graphic (store/build.py).
+        val wide = Bitmap.createBitmap(1024, 500, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(wide).paintWallpaper(view(Land.SEA, 17 * 60 + 50), 1024, 500, 0.95f, START_MILLIS, moving = false)
+        save("133-store-backdrop", wide)
     }
 
     // ---- LIVE ----
@@ -127,19 +133,24 @@ class WallpaperTest {
         engine.onDestroy()
     }
 
-    private class Painted(val times: MutableList<Long> = mutableListOf(), var moves: Boolean = true, var rests: Boolean = false, var tick: Long = SceneryLoop.TICK_MILLIS)
+    private class Painted(val times: MutableList<Long> = mutableListOf(), var moves: Boolean = true, var rests: Boolean = false, var tick: Long = SceneryLoop.TICK_MILLIS, var takes: Long = 0, var works: Boolean = true)
 
-    private fun loop(p: Painted) = SceneryLoop(scope, { p.moves }, { p.rests }, { p.tick }, { millis, _ -> p.times += millis })
+    private fun loop(p: Painted) = SceneryLoop(scope, { p.moves }, { p.rests }, { p.tick }) { millis, _ ->
+        p.times += millis
+        // A slow phone: the clock goes on while it paints.
+        if (p.takes > 0) SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + p.takes)
+        p.works
+    }
 
     private fun pass(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
 
-    @Test fun `it moves ten times a second while it can be seen, and goes on from there`() {
+    @Test fun `it moves twenty times a second while it can be seen, and goes on from there`() {
         val painted = Painted()
         val loop = loop(painted)
         loop.restart()
         pass(1_000)
         assertEquals(START_MILLIS, painted.times.first())
-        assertEquals(11.0, painted.times.size.toDouble(), 1.0)
+        assertEquals(21.0, painted.times.size.toDouble(), 1.0)
         loop.stop()
         val stopped = painted.times.toList()
         pass(60_000)
@@ -176,9 +187,53 @@ class WallpaperTest {
         val loop = loop(painted)
         loop.restart()
         pass(1_000)
-        assertEquals(6.0, painted.times.size.toDouble(), 1.0)
+        assertEquals(11.0, painted.times.size.toDouble(), 1.0)
         assertTrue(painted.times.last() >= START_MILLIS + 800)
         loop.stop()
+    }
+
+    @Test fun `the time a picture takes is not added to the wait`() {
+        val painted = Painted(takes = 30)
+        val loop = loop(painted)
+        loop.restart()
+        pass(1_000)
+        loop.stop()
+        assertEquals(21.0, painted.times.size.toDouble(), 2.0)
+    }
+
+    @Test fun `on a phone that paints slowly the land passes as fast as ever`() {
+        val painted = Painted(takes = 800)
+        val loop = loop(painted)
+        loop.restart()
+        val from = SystemClock.uptimeMillis()
+        pass(12_000)
+        loop.stop()
+        val passed = SystemClock.uptimeMillis() - from
+        assertTrue("${painted.times}", painted.times.last() - START_MILLIS >= passed - 2_500)
+        // And the launcher, on the same thread, gets a third of the time.
+        assertTrue("${painted.times.size}", painted.times.size <= passed / 1_200 + 2)
+    }
+
+    @Test fun `a still picture that could not be painted is tried again soon`() {
+        val painted = Painted(moves = false, works = false)
+        val loop = loop(painted)
+        loop.restart()
+        pass(1_100)
+        assertEquals(5, painted.times.size)
+        painted.works = true
+        pass(10_000)
+        assertEquals(6, painted.times.size)
+        loop.stop()
+    }
+
+    @Test fun `it tells how smoothly it moves every few seconds`() {
+        val meter = PaceMeter()
+        var told: LivePace? = null
+        for (i in 0..60) told = meter.painted(i * 50L, i * 50L + 12, slowCanvas = false) ?: told
+        assertEquals(LivePace(20f, 12, false), told)
+        assertEquals("LIVE moved 20 times a second, 12 ms each", told!!.label)
+        for (i in 0..5) told = meter.painted(10_000 + i * 1_250L, 10_800 + i * 1_250L, slowCanvas = true) ?: told
+        assertEquals("LIVE moved 0.8 times a second, 800 ms each (slow canvas)", told!!.label)
     }
 
     @Test fun `the scenery looks different a second later`() {
@@ -189,15 +244,44 @@ class WallpaperTest {
         assertFalse(picture(START_MILLIS).sameAs(picture(START_MILLIS + 1_000)))
     }
 
-    @Test fun `without a hardware canvas it takes a software one, and sticks to it`() {
+    /** On the Tecno it was first tried on, everything went by in three jumps a second. */
+    @Test fun `even the farthest land moves more often than three times a second`() {
+        val view = skyView(Land.DESERT, alwaysNight = false, weather = null, minute = 10 * 60, now = 0)
+        fun farLand(millis: Long): List<Int> {
+            val picture = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(picture).paintWallpaper(view, 1080, 2400, 2.75f, millis, moving = true)
+            // Between the tops of the mesas and the plain around them.
+            return IntArray(1080).also { picture.getPixels(it, 0, 1080, 0, 2400 - 64 * 12, 1080, 1) }.toList()
+        }
+        val pictures = (0..20).map { farLand(START_MILLIS + it * SceneryLoop.TICK_MILLIS) }
+        val steps = pictures.zipWithNext().count { (a, b) -> a != b }
+        assertTrue("$steps steps", steps >= 8)
+    }
+
+    @Test fun `without a hardware canvas it takes a software one, until there is a new surface`() {
         val canvas = android.graphics.Canvas()
         for (none in listOf<() -> android.graphics.Canvas?>({ null }, { throw IllegalStateException() })) {
             var asked = 0
             val source = CanvasSource({ asked++; none() }, { canvas })
-            assertSame(canvas, source.lock())
-            assertSame(canvas, source.lock())
-            assertEquals(1, asked)
+            repeat(CanvasSource.PATIENCE - 1) { assertNull(source.lock()) }
+            assertFalse(source.slow)
+            repeat(3) { assertSame(canvas, source.lock()) }
+            assertTrue(source.slow)
+            assertEquals(CanvasSource.PATIENCE, asked)
+            source.renew()
+            assertNull(source.lock())
+            assertEquals(CanvasSource.PATIENCE + 1, asked)
         }
+    }
+
+    @Test fun `one early failure doesn't leave it on the slow canvas`() {
+        val hardware = android.graphics.Canvas()
+        var there = false
+        val source = CanvasSource({ hardware.takeIf { there } }, { android.graphics.Canvas() })
+        assertNull(source.lock())
+        there = true
+        assertSame(hardware, source.lock())
+        assertFalse(source.slow)
     }
 
     @Test fun `a surface that is gone for a moment doesn't cost it the hardware canvas`() {
@@ -244,10 +328,10 @@ class WallpaperTest {
     @Test fun `the wallpaper moves when seen, also in battery saver, and rests when hidden`() = engine { engine, count ->
         assertEquals(0, picturesIn(2_000, count))
         engine.onVisibilityChanged(true)
-        assertTrue(picturesIn(2_000, count) >= 15)
+        assertTrue(picturesIn(2_000, count) >= 30)
         assertEquals(LiveRun.MOVED, SkyWallpaperService.lastRun.value)
         shadowOf(app.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(true)
-        assertTrue(picturesIn(2_000, count) >= 8)
+        assertTrue(picturesIn(2_000, count) >= 15)
         engine.onVisibilityChanged(false)
         assertEquals(0, picturesIn(2_000, count))
     }

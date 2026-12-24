@@ -32,6 +32,7 @@ import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.ui.theme.Retro
 import java.util.Calendar
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.pow
@@ -215,7 +216,8 @@ private const val PREVIEW_ZOOM = 0.33f
 
 /**
  * Draws [view] as it is after [millis] of movement. [zoom] makes the world's pixels bigger or smaller.
- * With [open] nothing covers the sky, so the land keeps its full height on low screens too.
+ * With [open] nothing covers the sky, so the land keeps its full height on low screens too, moves a screen
+ * pixel at a time, and the sky is painted in a way that is quick without a graphics chip as well.
  */
 fun DrawScope.drawScenery(view: SkyView, millis: Long, twinkling: Boolean, zoom: Float = 1f, open: Boolean = false) =
     Scene(this, view, millis, twinkling, zoom, open).draw()
@@ -227,7 +229,7 @@ internal class Scene(
     val millis: Long,
     val twinkling: Boolean,
     zoom: Float,
-    open: Boolean,
+    private val open: Boolean,
 ) {
     val look = view.look
     val moment = view.moment
@@ -246,11 +248,11 @@ internal class Scene(
     private val wind = view.windKmh.coerceIn(0, 60)
 
     /** How far a layer that passes at [dpPerSecond] has gone by now, in screen pixels. */
-    fun scrolled(dpPerSecond: Int): Double = floor(seconds * dpPerSecond) * px
+    fun scrolled(dpPerSecond: Int): Double = if (open) floor(seconds * dpPerSecond * px) else floor(seconds * dpPerSecond) * px
 
     fun draw() {
         val flash = kind == WeatherKind.STORM && twinkling && Lightning.flashes(millis)
-        to.drawRect(Brush.verticalGradient(0f to look.top, 0.5f to look.mid, 1f to look.bottom))
+        if (open) skyInRows() else to.drawRect(Brush.verticalGradient(0f to look.top, 0.5f to look.mid, 1f to look.bottom))
         if (look.stars > 0f) stars()
         moment.moon?.let { body(it, isSun = false) }
         moment.sun?.let { body(it, isSun = true) }
@@ -265,6 +267,19 @@ internal class Scene(
             else -> Unit
         }
         if (flash) to.drawRect(Color.White.copy(alpha = 0.16f))
+    }
+
+    /**
+     * The sky's gradient as a plain color for each row of blocks. It looks the same, but on a wallpaper
+     * without a hardware canvas a real gradient takes most of the time that a picture has.
+     */
+    private fun skyInRows() {
+        val rows = ceil(height / block).toInt()
+        for (row in 0 until rows) {
+            val down = (row + 0.5f) / rows * 2
+            val color = if (down < 1) lerp(look.top, look.mid, down) else lerp(look.mid, look.bottom, down - 1)
+            to.drawRect(color, Offset(0f, row * block), Size(width, block))
+        }
     }
 
     private fun stars() {
@@ -413,7 +428,7 @@ internal class Scene(
         }
     }
 
-    private fun Float.snapped() = floor(this / px) * px
+    private fun Float.snapped() = if (open) floor(this) else floor(this / px) * px
 
     private companion object {
         /** Room for the widest cloud, in blocks. */

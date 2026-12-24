@@ -1,5 +1,8 @@
 package com.pocketquest.launcher.model
 
+import java.util.Locale
+import kotlin.math.roundToInt
+
 /** One launchable activity. [key] is stable across launches: "package/class#userSerial". */
 data class AppEntry(
     val key: String,
@@ -67,6 +70,15 @@ enum class LiveRun(val label: String) {
     LESS_MOTION("LIVE stands still: less motion is on"),
     COVERED("LIVE rested behind this screen"),
     NOT_DRAWN("LIVE could not draw on this phone"),
+}
+
+/** How smoothly the live wallpaper last moved: pictures [perSecond], and how long one took. */
+data class LivePace(val perSecond: Float, val paintMillis: Int, val slowCanvas: Boolean) {
+    val label: String
+        get() {
+            val often = if (perSecond < 3) String.format(Locale.US, "%.1f", perSecond) else "${perSecond.roundToInt()}"
+            return "LIVE moved $often times a second, $paintMillis ms each" + if (slowCanvas) " (slow canvas)" else ""
+        }
 }
 
 /** EQUIP > SKY: the time of day behind the windows. */
@@ -235,6 +247,8 @@ data class UiState(
     val weather: Weather? = null,
     /** What the live wallpaper did when it was last on screen; null if it has not been since the app started. */
     val liveRun: LiveRun? = null,
+    /** How fast it moved then; null until it has moved for a few seconds. */
+    val livePace: LivePace? = null,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
     /** The full-color widget screen is showing instead of the 16-bit one. */
@@ -250,6 +264,10 @@ data class UiState(
     /** The widget whose hold sheet is open. */
     val heldWidget: Int? = null,
 ) {
+    /** How the live wallpaper did, for EQUIP; null if it has not been on screen yet. */
+    val liveReport: String?
+        get() = livePace?.takeIf { liveRun == LiveRun.MOVED }?.label ?: liveRun?.label
+
     /** True when text should appear at once and nothing should blink, bob or wipe. */
     val reduceMotion: Boolean
         get() = settings.reduceMotion(systemReducedMotion)

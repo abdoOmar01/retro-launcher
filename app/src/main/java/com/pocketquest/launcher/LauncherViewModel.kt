@@ -191,6 +191,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
         viewModelScope.launch { SkyWallpaperService.lastRun.collect { run -> _state.update { it.copy(liveRun = run) } } }
+        viewModelScope.launch { SkyWallpaperService.lastPace.collect { pace -> _state.update { it.copy(livePace = pace) } } }
         viewModelScope.launch { torch.on.collect { on -> _state.update { it.copy(torchOn = on) } } }
         viewModelScope.launch {
             while (isActive) {
