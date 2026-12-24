@@ -154,8 +154,8 @@ Home app.
 <details>
 <summary><b>Turning on GOLD (notification access)</b></summary>
 
-Tap the GOLD box. The GUIDE box explains each step; tap it to go on, and the last tap opens
-Pocket Quest's own notification-access page.
+Tap the GOLD box. A window says what the access is for; tap **AGREE** to go on. The GUIDE box then explains
+the steps, and its last tap opens Pocket Quest's own notification-access page.
 
 On Android 13 and later the switch there may be greyed out, because Android locks
 notification access for apps installed from a file. To unlock it: Settings > Apps >
@@ -168,7 +168,7 @@ tap GOLD again. That menu item only appears after you have tried the switch once
 <summary><b>Turning on double tap to lock</b></summary>
 
 Turn on CONFIG > DOUBLE TAP LOCK. Android only lets a launcher lock the screen through an
-accessibility service, so the GUIDE then walks you to Settings > Accessibility, where you
+accessibility service, so a window explains that first, and after **AGREE** the GUIDE walks you to Settings > Accessibility, where you
 switch on **Pocket Quest double tap to lock** (often under Downloaded or Installed apps). The
 service receives no events and cannot read the screen; it only locks the phone (Android 9+).
 On Android 13 and later the switch may be greyed out for the same reason as GOLD's: use
@@ -187,6 +187,9 @@ Every push builds a debug APK: open the latest green **Android** run in the
 </details>
 
 ## Privacy
+
+The full [privacy policy](https://abdoomar01.github.io/retro-launcher/privacy.html) is also under CONFIG > ABOUT. Before each
+access the app says what it is for and asks you to agree.
 
 Pocket Quest goes online for one thing only: the weather, which is off until you turn it on in
 EQUIP > WEATHER. While it is on and the home screen or the LIVE wallpaper is showing, it asks
@@ -212,9 +215,10 @@ event's title and time.
   Swipe down for the shade, double tap to lock and the unread badges have only been tested
   on the JVM so far.
 - How much battery the moving scenery uses has not been measured yet, on the home screen or as a live wallpaper.
-  The live wallpaper moves only while it can be seen, and at half speed in battery saver.
+  The live wallpaper moves only while it can be seen, and in half as many steps in battery saver.
 - Android doesn't let apps replace the lock screen itself, only its wallpaper. On the first phone LIVE was
-  tried on (a Tecno, with 0.7.0) it stood still; 0.8.0 has fixes that have not been confirmed there yet. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
+  tried on (a Tecno) it moves since 0.8.0, but only about three times a second; 0.9.0 has fixes for that which have not been confirmed there
+  yet. The line under WALLPAPER says how often it moved. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
 - Before Android 14 a live wallpaper is always the home screen's too, so LIVE also shows behind PORTAL's widgets.
 - STILL doesn't change with the time of day, the weather or a new scene until you tap it again.
 - The moon's phase is the real one, drawn as the northern half of the world sees it. Its path is not: it is up from
@@ -281,6 +285,9 @@ app/src/test/              unit tests, Robolectric screen and ViewModel tests
 mockup/                    Phase 1 HTML mockup (open mockup/index.html)
 docs/DESIGN.md             design spec
 docs/RELEASING.md          release key, signed builds, tagged releases
+docs/PLAY.md               publishing on Google Play, with answers for its forms
+site/                      the website with the privacy policy, published on GitHub Pages
+store/                     text and pictures for the Google Play listing
 licenses/                  font licenses (SIL OFL)
 tools/font/                the Arabic pixel font: its letters as text, and the script that builds it
 ```

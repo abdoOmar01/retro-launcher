@@ -82,7 +82,8 @@ lands is never under 58 blocks (174dp) high, so the sun and moon always have som
 
 **Lock screen** (EQUIP > LOCK SCREEN, `wallpaper/`): the same scenery with blocks 1.4 times as big (rounded to
 whole screen pixels) and the land at its full height, as no windows cover it. No CRT filter. STILL is
-one picture for the lock screen only. LIVE moves about 10 steps a second while it is visible (5 in battery saver); it is redrawn
+one picture for the lock screen only. Its sky is a plain color for each row of blocks, and its land moves by screen pixels instead of dp.
+LIVE aims for 20 steps a second while it is visible (10 in battery saver), and keeps its speed on phones that manage fewer; it is redrawn
 once a minute with less motion, and rests while the 16-bit home screen hides it, but never on a locked phone.
 
 **Movement** (`ui/components/SkyScene.kt`): about 20 steps a second, everything to the left, as if
@@ -125,6 +126,12 @@ Command menus open as one large window over the top half; the dialogue box stays
 - Double tap on the sky (not on a window) locks the phone, if CONFIG > DOUBLE TAP LOCK is on and the lock accessibility service is on.
 - Long-press any app for a small window with USE / EQUIP (or REMOVE for party members) / HIDE or SHOW / INFO / DROP, and POUCH.
 - Swipe left, or the PORTAL command, opens PORTAL; swipe right, Back or Home returns.
+
+## Consent
+
+Before Android is asked for any access (notifications, accessibility, location, activity, calendar), a window over the dimmed screen
+says what it is for and where it goes (`model/Consent.kt`). NOT NOW and AGREE are equally wide; only AGREE is gold and only it
+is a yes. Back and Home mean no, and touches beside the window do nothing. The text scrolls on small screens, the buttons don't.
 
 ## Settings
 
