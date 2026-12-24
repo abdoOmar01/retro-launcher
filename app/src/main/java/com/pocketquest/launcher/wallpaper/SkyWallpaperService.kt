@@ -1,5 +1,6 @@
 package com.pocketquest.launcher.wallpaper
 
+import android.app.KeyguardManager
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.ComponentName
@@ -13,7 +14,9 @@ import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import androidx.annotation.RequiresApi
 import com.pocketquest.launcher.data.SettingsStore
+import com.pocketquest.launcher.hud.WeatherKeeper
 import com.pocketquest.launcher.hud.systemReducedMotion
+import com.pocketquest.launcher.model.LiveRun
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.SkyPhase
 import com.pocketquest.launcher.model.Weather
@@ -33,17 +36,31 @@ enum class LivePlace { LOCK_SCREEN, HOME_ONLY, NOWHERE }
 
 /**
  * EQUIP > LOCK SCREEN > LIVE: the scenery as an Android live wallpaper. It follows the land, the
- * time of day and the last weather report, and never goes online itself.
+ * time of day and the weather, which it keeps fresh while it can be seen and WEATHER is on.
  */
 class SkyWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = SkyEngine()
 
-    inner class SkyEngine : Engine() {
+    /** What tests have in place of a real surface: whether it is a [preview], and a [canvas] of their own. */
+    internal class TestScreen(val preview: Boolean = false, val canvas: () -> Canvas)
+
+    inner class SkyEngine internal constructor(private val test: TestScreen? = null) : Engine() {
         private val scope = MainScope()
         private val power = getSystemService(PowerManager::class.java)
         private var settings: Settings? = null
         private var weather: Weather? = null
-        private val loop = SceneryLoop(scope, ::moves, ::rests, ::paint)
+        private val keyguard = getSystemService(KeyguardManager::class.java)
+        private val canvases = CanvasSource({ surfaceHolder.lockHardwareCanvas() }, { surfaceHolder.lockCanvas() })
+        private val store = SettingsStore(applicationContext)
+        private val weatherKeeper = WeatherKeeper(applicationContext, store)
+        private var weatherJob: Job? = null
+        private val loop = SceneryLoop(scope, ::moves, ::rests, ::tick, ::paint)
+
+        /** What Android last said; null until it says anything. */
+        private var seen: Boolean? = null
+
+        /** Where the scenery's clock stood when the loop last started. */
+        private var startedAt = START_MILLIS
         private var width = 0
         private var height = 0
 
@@ -54,7 +71,7 @@ class SkyWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             scope.launch {
-                SettingsStore(applicationContext).snapshots.collect { saved ->
+                store.snapshots.collect { saved ->
                     if (saved.settings == settings && saved.weather == weather) return@collect
                     settings = saved.settings
                     weather = saved.weather
@@ -65,7 +82,10 @@ class SkyWallpaperService : WallpaperService() {
             scope.launch { covered.collect { restart() } }
         }
 
-        override fun onVisibilityChanged(visible: Boolean) = restart()
+        override fun onVisibilityChanged(visible: Boolean) {
+            seen = visible
+            restart()
+        }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
@@ -74,11 +94,11 @@ class SkyWallpaperService : WallpaperService() {
             restart()
         }
 
-        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) = paint(loop.millis, moving = false)
+        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) = paint(loop.millis, moves())
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
-            loop.stop()
             width = 0
+            restart()
             super.onSurfaceDestroyed(holder)
         }
 
@@ -89,20 +109,33 @@ class SkyWallpaperService : WallpaperService() {
 
         /** Paints at once, then goes on for as long as someone can see it. */
         private fun restart() {
-            if (isVisible && width > 0 && settings != null) loop.restart() else loop.stop()
+            // Some phones' previews never say that they are visible.
+            val shown = (seen ?: inPreview()) && width > 0 && settings != null
+            startedAt = loop.millis
+            if (shown) loop.restart() else loop.stop()
+            if (!shown) {
+                weatherJob?.cancel()
+                weatherJob = null
+            } else if (weatherJob == null) {
+                weatherJob = scope.launch { weatherKeeper.keep() }
+            }
         }
 
-        private fun moves(): Boolean =
-            settings?.reduceMotion(systemReducedMotion(this@SkyWallpaperService)) == false && !power.isPowerSaveMode
+        private fun inPreview(): Boolean = test?.preview ?: isPreview
+
+        private fun moves(): Boolean = settings?.reduceMotion(systemReducedMotion(this@SkyWallpaperService)) == false
+
+        /** Slower in battery saver. */
+        private fun tick(): Long = if (power.isPowerSaveMode) SceneryLoop.SAVER_TICK_MILLIS else SceneryLoop.TICK_MILLIS
 
         /**
          * The 16-bit home screen is in front. Android counts a wallpaper behind it as visible, for
-         * the sake of PORTAL, though the launcher's own sky hides it. Android's preview and a
-         * wallpaper of the lock screen alone are never behind it.
+         * the sake of PORTAL, though the launcher's own sky hides it. Android's preview, a wallpaper
+         * of the lock screen alone and a locked phone never have it in front.
          */
-        private fun rests(): Boolean = covered.value && !isPreview && !onlyOnLock()
+        private fun rests(): Boolean = covered.value && !inPreview() && !onlyOnLock() && !keyguard.isKeyguardLocked
 
-        private fun onlyOnLock() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && wallpaperFlags == WallpaperManager.FLAG_LOCK
+        private fun onlyOnLock() = test == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && wallpaperFlags == WallpaperManager.FLAG_LOCK
 
         /** The view of this minute; made anew when the minute, the settings or the weather change. */
         private fun viewNow(): SkyView? {
@@ -121,20 +154,27 @@ class SkyWallpaperService : WallpaperService() {
 
         private fun paint(millis: Long, moving: Boolean) {
             val now = viewNow() ?: return
-            if (width == 0 || !surfaceHolder.surface.isValid) return
-            val canvas = lockCanvas() ?: return
+            if (width == 0 || (test == null && !surfaceHolder.surface.isValid)) return
+            val canvas = if (test != null) test.canvas() else canvases.lock()
+            tell(canvas != null, moving, first = millis == startedAt)
+            if (canvas == null) return
             try {
                 canvas.paintWallpaper(now, width, height, resources.displayMetrics.density, millis, moving)
             } finally {
-                surfaceHolder.unlockCanvasAndPost(canvas)
+                if (test == null) surfaceHolder.unlockCanvasAndPost(canvas)
             }
         }
 
-        /** The surface can go away under it, and a few phones have no hardware canvas for wallpapers. */
-        private fun lockCanvas(): Canvas? = try {
-            surfaceHolder.lockHardwareCanvas()
-        } catch (e: RuntimeException) {
-            runCatching { surfaceHolder.lockCanvas() }.getOrNull()
+        /** Notes for EQUIP how it goes. Resting behind the home screen says nothing new about a run that was seen. */
+        private fun tell(drawn: Boolean, moving: Boolean, first: Boolean) {
+            lastRun.value = when {
+                rests() -> lastRun.value ?: LiveRun.COVERED
+                !drawn -> LiveRun.NOT_DRAWN
+                !moving -> LiveRun.LESS_MOTION
+                // The next picture shows whether it moves.
+                first -> lastRun.value.takeIf { it == LiveRun.MOVED } ?: LiveRun.ONCE
+                else -> LiveRun.MOVED
+            }
         }
 
         /** The sky's colors, by which Android picks a clock that can be read on them. */
@@ -148,6 +188,9 @@ class SkyWallpaperService : WallpaperService() {
     companion object {
         /** The 16-bit home screen hides the wallpaper now. MainActivity keeps it up to date. */
         val covered = MutableStateFlow(false)
+
+        /** How the wallpaper did when it was last on screen. */
+        val lastRun = MutableStateFlow<LiveRun?>(null)
 
         fun component(context: Context) = ComponentName(context, SkyWallpaperService::class.java)
 
@@ -168,13 +211,35 @@ class SkyWallpaperService : WallpaperService() {
 }
 
 /**
- * Paints again and again while it runs: in steps while the scenery [moves], once a minute while it
- * keeps still, and only once when it [rests]. The movement goes on from where it stopped.
+ * A canvas to paint on: [hardware], or [software] on the few phones that have no hardware one for
+ * wallpapers. Android gives null or an error where there is none, also while the surface is going away.
+ */
+internal class CanvasSource(private val hardware: () -> Canvas?, private val software: () -> Canvas?) {
+    private var softwareOnly = false
+
+    fun lock(): Canvas? {
+        if (!softwareOnly) attempt(hardware)?.let { return it }
+        // Only once it has worked: a surface that was painted by hardware takes no software canvas.
+        return attempt(software)?.also { softwareOnly = true }
+    }
+
+    private fun attempt(lock: () -> Canvas?): Canvas? = try {
+        lock()
+    } catch (e: RuntimeException) {
+        null
+    }
+}
+
+/**
+ * Paints at once, then again and again while it runs: every [tick] milliseconds while the scenery
+ * [moves], and once a minute while it keeps still. While it [rests] it only looks whether that is
+ * over. The movement goes on from where it stopped.
  */
 internal class SceneryLoop(
     private val scope: CoroutineScope,
     private val moves: () -> Boolean,
     private val rests: () -> Boolean,
+    private val tick: () -> Long,
     private val paint: (millis: Long, moving: Boolean) -> Unit,
 ) {
     private var job: Job? = null
@@ -187,14 +252,16 @@ internal class SceneryLoop(
         stop()
         job = scope.launch {
             var last = SystemClock.uptimeMillis()
+            paint(millis, moves())
             while (true) {
-                val moving = moves()
-                paint(millis, moving)
-                if (rests()) break
-                delay(if (moving) TICK_MILLIS else STILL_MILLIS)
+                val resting = rests()
+                val moving = !resting && moves()
+                val wait = if (resting) REST_MILLIS else if (moving) tick() else STILL_MILLIS
+                delay(wait)
                 val now = SystemClock.uptimeMillis()
-                if (moving) millis += (now - last).coerceIn(0, 2 * TICK_MILLIS)
+                if (moving) millis += (now - last).coerceIn(0, 2 * wait)
                 last = now
+                if (!resting) paint(millis, moving)
             }
         }
     }
@@ -208,7 +275,13 @@ internal class SceneryLoop(
         /** About 10 steps a second: half of the home screen's, to go easy on the battery. */
         const val TICK_MILLIS = 100L
 
+        /** About 5 steps a second in battery saver. */
+        const val SAVER_TICK_MILLIS = 200L
+
         /** How often a picture that doesn't move looks at the clock. */
         const val STILL_MILLIS = 60_000L
+
+        /** How often it looks whether it can be seen again. */
+        const val REST_MILLIS = 1_000L
     }
 }

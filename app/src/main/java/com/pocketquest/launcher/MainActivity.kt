@@ -63,8 +63,9 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) { vm.keepWeather() }
         }
         lifecycleScope.launch {
-            // The live wallpaper need not move behind the 16-bit sky; PORTAL lets it show.
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // The live wallpaper need not move behind the 16-bit sky; PORTAL lets it show. RESUMED, because
+            // Android's wallpaper preview and some lock screens leave a launcher behind them started.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
                     vm.state.map { !it.portalOpen }.collect { SkyWallpaperService.covered.value = it }
                 } finally {

@@ -60,6 +60,15 @@ enum class WindowPalette(val label: String, val top: Long, val bottom: Long) {
 /** EQUIP > SCENE: the land under the sky. */
 enum class Land(val label: String) { PEAKS("PEAKS"), SEA("SEA"), DESERT("DESERT"), FOREST("FOREST"), TOWN("TOWN") }
 
+/** What the live wallpaper did while it was last on screen. EQUIP tells, to find out why one stands still. */
+enum class LiveRun(val label: String) {
+    MOVED("LIVE moved when last on screen"),
+    ONCE("LIVE painted one picture and stopped"),
+    LESS_MOTION("LIVE stands still: less motion is on"),
+    COVERED("LIVE rested behind this screen"),
+    NOT_DRAWN("LIVE could not draw on this phone"),
+}
+
 /** EQUIP > SKY: the time of day behind the windows. */
 enum class Sky(val label: String) {
     /** The sun and moon follow the phone's clock, and the weather shows if it is on. */
@@ -224,6 +233,8 @@ data class UiState(
     val isHomeApp: Boolean? = null,
     /** The last weather report, which may be old; null while the weather is off or not known yet. */
     val weather: Weather? = null,
+    /** What the live wallpaper did when it was last on screen; null if it has not been since the app started. */
+    val liveRun: LiveRun? = null,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
     /** The full-color widget screen is showing instead of the 16-bit one. */

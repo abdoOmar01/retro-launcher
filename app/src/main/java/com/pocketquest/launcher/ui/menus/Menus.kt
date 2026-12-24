@@ -104,6 +104,7 @@ import com.pocketquest.launcher.ui.components.currentMoon
 import com.pocketquest.launcher.ui.components.inset
 import com.pocketquest.launcher.ui.components.retroClick
 import com.pocketquest.launcher.ui.components.retroWindow
+import com.pocketquest.launcher.ui.theme.Arabic
 import com.pocketquest.launcher.ui.theme.Retro
 import java.text.NumberFormat
 import kotlinx.coroutines.launch
@@ -164,6 +165,7 @@ private fun ColumnScope.ItemsMenu(state: UiState, onEvent: (UiEvent) -> Unit, po
                 onValueChange = { onEvent(UiEvent.Query(it)) },
                 singleLine = true,
                 textStyle = Retro.body(22.sp),
+                visualTransformation = Arabic.whileTyping,
                 cursorBrush = SolidColor(Retro.Gold),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
@@ -297,6 +299,7 @@ private fun PouchEditor(pouch: Pouch, onEvent: (UiEvent) -> Unit) {
                 onValueChange = { onEvent(UiEvent.RenamePouch(pouch.id, it)) },
                 singleLine = true,
                 textStyle = Retro.body(22.sp),
+                visualTransformation = Arabic.whileTyping,
                 cursorBrush = SolidColor(Retro.Gold),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onEvent(UiEvent.ToggleEditPouch) }),
@@ -346,7 +349,7 @@ private fun ItemRow(app: AppEntry, selected: Boolean, pixelIcons: Boolean, hidde
             AppIcon(app, pixelIcons, 32.dp)
             // A name of one long word ("Calculator") shrinks a little rather than break mid-word.
             val oneWord = !app.label.trim().contains(' ')
-            Txt(app.label, Retro.body(21.sp), maxLines = if (oneWord) 1 else 2, shrinkToFit = oneWord)
+            Txt(app.label, Retro.body(21.sp), maxLines = if (oneWord) 1 else 2, align = TextAlign.Left, shrinkToFit = oneWord)
         }
     }
 }
@@ -563,7 +566,7 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
 
         SectionTitle("LOCK SCREEN")
         val wide = (labelWidth("STILL", 9.sp) + 20.dp).coerceAtLeast(64.dp)
-        RoomyRow("WALLPAPER", "This scene behind Android's clock", wide * 2 + 8.dp) { beside ->
+        RoomyRow("WALLPAPER", state.liveRun?.label ?: "This scene behind Android's clock", wide * 2 + 8.dp) { beside ->
             val button = if (beside) Modifier.width(wide) else Modifier.weight(1f)
             RetroButton("LIVE", button, description = "Live wallpaper on the lock screen") { onEvent(UiEvent.UseLiveWallpaper) }
             RetroButton("STILL", button, description = "Still picture on the lock screen") { onEvent(UiEvent.UseLockPicture) }
@@ -778,7 +781,7 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
         val context = LocalContext.current
         val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
         Txt("Pocket Quest $version".trim(), Retro.body(18.sp, Retro.Mist))
-        Txt("Fonts: Press Start 2P and VT323, SIL Open Font License.", Retro.body(18.sp, Retro.Mist))
+        Txt("Fonts: Press Start 2P and VT323, SIL Open Font License. Arabic: Pocket Naskh, drawn for this app.", Retro.body(18.sp, Retro.Mist))
     }
 }
 

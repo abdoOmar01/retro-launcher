@@ -72,6 +72,7 @@ import com.pocketquest.launcher.model.UiEvent
 import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprite
 import com.pocketquest.launcher.pixel.Sprites
+import com.pocketquest.launcher.ui.theme.Arabic
 import com.pocketquest.launcher.ui.theme.Retro
 import kotlinx.coroutines.delay
 
@@ -155,7 +156,10 @@ fun Modifier.retroClick(
     onClick = onClick,
 )
 
-/** Text with an ellipsis when it runs out of room; [shrinkToFit] scales it down (to 60%) first. */
+/**
+ * Text with an ellipsis when it runs out of room; [shrinkToFit] scales it down (to 60%) first.
+ * Arabic in it is drawn with our own pixel font.
+ */
 @Composable
 fun Txt(
     text: String,
@@ -164,11 +168,15 @@ fun Txt(
     maxLines: Int = Int.MAX_VALUE,
     align: TextAlign? = null,
     shrinkToFit: Boolean = false,
+    /** While [text] is still being typed out, all of it: this decides which side it starts on. */
+    whole: String = text,
 ) {
+    val shown = remember(text, style.fontFamily) { Arabic.inPixels(text, style) }
+    val fitted = if (Arabic.isIn(whole)) Arabic.fit(style, whole, oneLine = maxLines == 1) else style
     BasicText(
-        text = text,
+        text = shown,
         modifier = modifier,
-        style = if (align != null) style.copy(textAlign = align) else style,
+        style = if (align != null) fitted.copy(textAlign = align) else fitted,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         autoSize = if (shrinkToFit) TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp) else null,
@@ -378,7 +386,7 @@ fun TypewriterText(text: String, style: TextStyle, modifier: Modifier = Modifier
     Box(modifier) {
         // Lay out the full text invisibly first so lines don't jump as letters appear.
         Txt(text, style, Modifier.alpha(0f))
-        Txt(text.take(shown), style)
+        Txt(text.take(shown), style, Modifier.matchParentSize(), whole = text)
     }
 }
 

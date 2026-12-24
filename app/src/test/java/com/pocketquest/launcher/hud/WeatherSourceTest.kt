@@ -5,6 +5,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import com.pocketquest.launcher.model.Place
 import com.pocketquest.launcher.model.Weather
 import com.pocketquest.launcher.model.WeatherKind
 import com.pocketquest.launcher.model.WeatherReport
@@ -52,9 +53,12 @@ class WeatherSourceTest {
     }
 
     @Test fun `only a place rounded to a tenth of a degree is sent`() {
-        val url = WeatherSource.url(51.50735, -0.12776)
+        val url = WeatherSource.url(Place.near(51.50735, -0.12776))
         assertTrue(url, url.startsWith("https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.1&"))
+        assertTrue(WeatherSource.url(Place.near(30.04, 31.24)).contains("latitude=30.0&longitude=31.2&"))
     }
+
+    private val cairo = Place.near(30.04, 31.24)
 
     private fun placeThePhone() {
         shadowOf(app).grantPermissions(WeatherSource.PERMISSION)
@@ -71,13 +75,32 @@ class WeatherSourceTest {
         )
     }
 
-    private fun read(get: (String) -> String) = runBlocking { WeatherSource(app) { asked += it; get(it) }.read() }
+    private fun read(last: Place? = null, get: (String) -> String) = runBlocking { WeatherSource(app) { asked += it; get(it) }.read(last) }
 
     @Test fun `asks for the weather where the phone is`() {
         placeThePhone()
         val report = read { answer(code = 75) }
         assertEquals(WeatherKind.SNOW, (report as WeatherReport.Known).weather.kind)
-        assertEquals(listOf(WeatherSource.url(51.5, -0.1)), asked)
+        assertEquals(listOf(WeatherSource.url(Place.near(51.5, -0.1))), asked)
+        assertEquals(Place(515, -1), report.place)
+    }
+
+    @Test fun `with location off it asks for the last known place`() {
+        placeThePhone()
+        shadowOf(app.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
+        val report = read(last = cairo) { answer() } as WeatherReport.Known
+        assertEquals(cairo, report.place)
+        assertEquals(listOf(WeatherSource.url(cairo)), asked)
+    }
+
+    @Test fun `where the phone is comes before where it was`() {
+        placeThePhone()
+        assertEquals(Place(515, -1), (read(last = cairo) { answer() } as WeatherReport.Known).place)
+    }
+
+    @Test fun `without permission it asks nothing, not even for the last place`() {
+        assertEquals(WeatherReport.NoPlace, read(last = cairo) { answer() })
+        assertEquals(emptyList<String>(), asked)
     }
 
     @Test fun `asks nothing without permission or with location off`() {

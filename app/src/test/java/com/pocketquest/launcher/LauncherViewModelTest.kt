@@ -244,7 +244,7 @@ class LauncherViewModelTest {
 
     /** A loaded ViewModel with EQUIP open, a counted fake weather service and the effects it sends. */
     private fun weatherVm(report: WeatherReport, asks: MutableList<Unit>, effects: MutableList<Effect>) = newVm().also { vm ->
-        vm.readWeather = { asks += Unit; report }
+        vm.weatherKeeper.read = { asks += Unit; report }
         vm.waitFor("loading") { !it.loading }
         scope.launch { vm.effects.collect { effects += it } }
         vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
@@ -263,11 +263,10 @@ class LauncherViewModelTest {
 
         shadowOf(app).grantPermissions(WeatherSource.PERMISSION)
         vm.onPermissionResult()
-        vm.waitFor("the weather") { it.weather == rain }
-        assertEquals("Rain falls on your land.", vm.state.value.message)
+        vm.waitFor("the weather") { it.weather == rain && it.message == "Rain falls on your land." }
         finishSaves()
         // A new start shows it at once.
-        val again = newVm().apply { readWeather = { WeatherReport.NoAnswer } }
+        val again = newVm().apply { weatherKeeper.read = { WeatherReport.NoAnswer } }
         assertEquals(rain, again.waitFor("loading") { !it.loading }.weather)
 
         vm.onEvent(UiEvent.SetWeather(false))
@@ -300,6 +299,17 @@ class LauncherViewModelTest {
         vm.waitFor("the answer") { it.message.startsWith("No word from the clouds.") }
         assertEquals(1, asks.size)
         assertTrue(vm.state.value.settings.weather)
+        vm.onEvent(UiEvent.SetWeather(false))
+        finishSaves()
+    }
+
+    @Test fun `a report saved by the live wallpaper shows on the home screen`() {
+        val vm = weatherVm(WeatherReport.NoAnswer, mutableListOf(), mutableListOf())
+        shadowOf(app).grantPermissions(WeatherSource.PERMISSION)
+        vm.onEvent(UiEvent.SetWeather(true))
+        vm.waitFor("the answer") { it.message.startsWith("No word from the clouds.") }
+        kotlinx.coroutines.runBlocking { SettingsStore(app).saveWeather(rain, null) }
+        vm.waitFor("the wallpaper's report") { it.weather == rain }
         vm.onEvent(UiEvent.SetWeather(false))
         finishSaves()
     }
