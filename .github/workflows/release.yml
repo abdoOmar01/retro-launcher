@@ -96,7 +96,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.aab --title "Pocket Quest $GITHUB_REF_NAME" --generate-notes
+        run: |
+          # Made on GitHub's Releases page, the release is there already, tag and all: add the files to it.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.apk dist/*.aab --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.aab --title "Pocket Quest $GITHUB_REF_NAME" --generate-notes
+          fi
 
       - name: Remove the key
         if: always()

@@ -66,6 +66,8 @@ To release:
    git tag v0.3.0
    git push origin v0.3.0
    ```
+   Or, without a computer: on GitHub, Releases > Draft a new release, type the new tag, keep `main` as
+   the target and publish. The files are added to it when the workflow is done.
 
 The **Release** workflow checks that the tag matches `versionName`, runs the tests, builds
 the signed APK and app bundle, verifies the signature, and attaches both to a GitHub release
