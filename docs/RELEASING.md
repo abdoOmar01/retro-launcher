@@ -89,16 +89,8 @@ change is an old-style debug build, signed with a different key, so:
    "Allow restricted settings" step applies again to a file-installed app.
 4. Uninstall the old build.
 
-## Before publishing on Google Play
+## Publishing on Google Play
 
-- Upload the `.aab`, not the APK, and use Play App Signing.
-- Google reviews apps that use notification access and physical activity data. Expect to
-  explain in the Play Console why the app needs them: GOLD counts unread notifications and
-  LETTERS shows them, with their buttons and replies; XP counts steps. None of it leaves the
-  phone, except a reply, which goes to the app that posted the notification.
-- The Data safety form: with EQUIP > WEATHER on (off by default) the app sends approximate location,
-  rounded to about 10 km, to Open-Meteo over HTTPS to fetch the weather. It is optional. The
-  rounded location is kept on the phone, for when its location is off, until WEATHER is turned off. Nothing else is collected or shared. A privacy policy link is needed because of the
-  location permission.
-- Play installs don't hit the "restricted settings" lock or the Play Protect warning, which
-  only apply to apps installed from a file.
+Upload the `.aab`, not the APK. The steps, the forms and what to answer in them are in [PLAY.md](PLAY.md). When the app reads
+or sends something new, change these together: the window in `model/Consent.kt`, `site/privacy.html`, PLAY.md
+and the listing in `store/listing.md`.
