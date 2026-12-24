@@ -1,0 +1,27 @@
+@font-face { font-family: "Press Start 2P"; src: url(press_start_2p.ttf); font-display: swap; }
+@font-face { font-family: VT323; src: url(vt323.ttf); font-display: swap; }
+:root { color-scheme: dark; background: #1a2360; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; padding: 24px 16px 48px;
+  background: linear-gradient(#05061a, #0b1038 50%, #1a2360) fixed;
+  color: #f8f8f8; font: 21px/1.4 VT323, monospace;
+}
+main {
+  max-width: 760px; margin: 0 auto; padding: 24px 22px;
+  background: linear-gradient(#101850, #3048b8); border: 2px solid #f8f8f8; border-radius: 6px;
+  outline: 2px solid #080820; box-shadow: 4px 6px 0 2px rgba(0, 0, 0, .35);
+}
+h1, h2 { font-family: "Press Start 2P", monospace; color: #f8d030; font-weight: normal; line-height: 1.5; }
+h1 { font-size: 20px; margin: 0 0 16px; }
+h2 { font-size: 13px; margin: 32px 0 8px; }
+p, ul { margin: 0 0 12px; }
+ul { padding-left: 22px; }
+li { margin-bottom: 6px; }
+a { color: #f8d030; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid #f8d030; outline-offset: 3px; }
+.date { color: #d0d8f0; }
+.short { background: #080820; border-radius: 4px; padding: 12px 14px; }
+.shots { display: flex; gap: 12px; margin: 20px 0; }
+.shots img { width: 100%; min-width: 0; height: auto; flex: 1; border-radius: 6px; }
+.get { display: inline-block; background: #f8d030; color: #080820; border-radius: 4px; padding: 14px 16px; font: 12px "Press Start 2P", monospace; text-decoration: none; }
