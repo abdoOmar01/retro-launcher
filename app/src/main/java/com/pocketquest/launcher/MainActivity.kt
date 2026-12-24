@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.AlarmClock
@@ -150,6 +151,7 @@ class MainActivity : ComponentActivity() {
             is Effect.RequestPermission -> askPermission.launch(effect.permission)
             Effect.OpenNotificationAccess -> openNotificationAccess()
             Effect.OpenHomeSettings -> start(Intent(Settings.ACTION_HOME_SETTINGS))
+            Effect.OpenPrivacy -> start(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY)))
             Effect.OpenLiveWallpaper -> openLiveWallpaper()
             Effect.OpenClock -> start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
             Effect.OpenBattery -> if (!tryStart(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))) start(Intent(Settings.ACTION_SETTINGS))
@@ -252,5 +254,10 @@ class MainActivity : ComponentActivity() {
         false
     }
 
-    private companion object { const val WIDGET_SETUP = 16 }
+    private companion object {
+        const val WIDGET_SETUP = 16
+
+        /** From site/privacy.html, published by .github/workflows/pages.yml. */
+        const val PRIVACY_POLICY = "https://abdoomar01.github.io/retro-launcher/privacy.html"
+    }
 }

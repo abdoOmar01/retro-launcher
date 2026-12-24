@@ -778,6 +778,10 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 RetroButton("CHANGE", description = "Change the home app") { onEvent(UiEvent.SetAsHome) }
             }
         }
+        SettingRow {
+            RowText("PRIVACY", "What is read, and why", Modifier.weight(1f))
+            RetroButton("READ", description = "Read the privacy policy") { onEvent(UiEvent.OpenPrivacy) }
+        }
         val context = LocalContext.current
         val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
         Txt("Pocket Quest $version".trim(), Retro.body(18.sp, Retro.Mist))

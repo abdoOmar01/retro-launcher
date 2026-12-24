@@ -233,6 +233,8 @@ data class UiState(
     val editingPouch: Boolean = false,
     /** The long-press window lists the pouches. */
     val choosingPouch: Boolean = false,
+    /** The window that asks for a yes before Android is asked for access. */
+    val consent: Consent? = null,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     /** The notifications, while LETTERS is open; null until they are read, and whenever it is closed. */
@@ -300,7 +302,7 @@ data class UiState(
     fun home() = copy(
         menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false,
         openPouch = null, editingPouch = false, choosingPouch = false,
-        letters = null, letterCursor = null, reply = null,
+        letters = null, letterCursor = null, reply = null, consent = null,
     )
 }
 
@@ -310,6 +312,10 @@ sealed interface UiEvent {
     data class TapItem(val app: AppEntry) : UiEvent
     data class OpenMenu(val menu: Menu) : UiEvent
     data object Back : UiEvent
+
+    /** The answers to [UiState.consent]. */
+    data object Agree : UiEvent
+    data object Decline : UiEvent
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
     data object ToggleShowHidden : UiEvent
@@ -389,6 +395,7 @@ sealed interface UiEvent {
     data class EditReply(val text: String) : UiEvent
     data object SendReply : UiEvent
     data object SetAsHome : UiEvent
+    data object OpenPrivacy : UiEvent
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
 
@@ -418,6 +425,9 @@ sealed interface Effect {
     data class RequestPermission(val permission: String) : Effect
     data object OpenNotificationAccess : Effect
     data object OpenHomeSettings : Effect
+
+    /** The privacy policy, on the web. */
+    data object OpenPrivacy : Effect
     data class OpenQuest(val eventId: Long?) : Effect
     data object OpenLiveWallpaper : Effect
     data object OpenClock : Effect

@@ -24,6 +24,7 @@ import com.pocketquest.launcher.hud.WeatherSource
 import com.pocketquest.launcher.hud.batteryFlow
 import com.pocketquest.launcher.hud.hasPermission
 import com.pocketquest.launcher.hud.hasStepSensor
+import com.pocketquest.launcher.hud.installedFromPlay
 import com.pocketquest.launcher.hud.notificationAccessEnabled
 import com.pocketquest.launcher.hud.readNextQuest
 import com.pocketquest.launcher.hud.stepPermission
@@ -31,6 +32,7 @@ import com.pocketquest.launcher.hud.stepTotalFlow
 import com.pocketquest.launcher.hud.systemReducedMotion
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
+import com.pocketquest.launcher.model.Consent
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Hud
@@ -134,6 +136,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     internal var setLockPicture: suspend (Settings, Weather?) -> Boolean = LockPicture(application)::set
     internal var livePlace: () -> LivePlace = { SkyWallpaperService.place(application) }
     private var lockPictureJob: Job? = null
+
+    /** Whether Google Play installed this app; tests say so themselves. */
+    internal var fromPlay: () -> Boolean = { installedFromPlay(application) }
     private var liveGuideShowing = false
 
     /** Android's wallpaper preview is open: look at what came of it once the player is back. */
@@ -305,6 +310,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             is UiEvent.OpenMenu -> openMenu(event.menu)
             UiEvent.Back -> back()
+            UiEvent.Agree -> agree()
+            UiEvent.Decline -> decline()
             is UiEvent.Act -> act(event.action, event.app)
             is UiEvent.Query -> _state.update { it.copy(query = event.text, itemCursor = null) }
             UiEvent.ToggleShowHidden -> toggleShowHidden()
@@ -481,6 +488,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 say("Pick Pocket Quest as your home app on the next screen.")
                 send(Effect.OpenHomeSettings)
             }
+            UiEvent.OpenPrivacy -> {
+                sfx(Sfx.SELECT)
+                say("The privacy scroll opens in your browser.")
+                send(Effect.OpenPrivacy)
+            }
         }
     }
 
@@ -555,6 +567,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun back() {
         val s = _state.value
         when {
+            s.consent != null -> decline()
             // PORTAL is outside the 16-bit world: no blips in there.
             s.heldWidget != null -> _state.update { it.copy(heldWidget = null) }
             s.pickingWidget -> _state.update { it.copy(pickingWidget = false) }
@@ -718,13 +731,49 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         send(Effect.CastSpell(spell))
     }
 
-    private fun tapQuest() {
-        when (val q = _state.value.hud.quest) {
-            QuestState.NeedsPermission -> {
+    // ---- Consent ----------------------------------------------------------------------------
+
+    /** Says what the access is for, and waits for a yes before Android is asked for anything. */
+    private fun ask(consent: Consent) {
+        sfx(Sfx.SELECT)
+        say("Read this first, hero. The choice is yours.")
+        _state.update { it.copy(consent = consent) }
+    }
+
+    private fun agree() {
+        val consent = _state.value.consent ?: return
+        _state.update { it.copy(consent = null) }
+        when (consent) {
+            Consent.NOTIFICATIONS -> showNotificationGuide()
+            Consent.LOCK -> {
+                changeSettings("Double tap the sky to lock the phone.") { it.copy(doubleTapLock = true) }
+                sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
+            }
+            Consent.WEATHER -> startWeather()
+            Consent.STEPS -> {
+                sfx(Sfx.SELECT)
+                say("Allow physical activity access so your steps become XP.")
+                stepPermission?.let { send(Effect.RequestPermission(it)) }
+            }
+            Consent.CALENDAR -> {
                 sfx(Sfx.SELECT)
                 say("Allow calendar access so your next event shows up as a quest.")
                 send(Effect.RequestPermission(Manifest.permission.READ_CALENDAR))
             }
+        }
+    }
+
+    /** NOT NOW, or Back: nothing changes. */
+    private fun decline() {
+        if (_state.value.consent == null) return
+        sfx(Sfx.CANCEL)
+        _state.update { it.copy(consent = null) }
+        say("As you wish. Nothing has changed.")
+    }
+
+    private fun tapQuest() {
+        when (val q = _state.value.hud.quest) {
+            QuestState.NeedsPermission -> ask(Consent.CALENDAR)
             is QuestState.Next -> {
                 sfx(Sfx.BOOT)
                 send(Effect.OpenQuest(q.eventId))
@@ -740,7 +789,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.hud.gold != null) {
             openMenu(Menu.LETTERS)
         } else {
-            sfx(Sfx.SELECT)
             guideToNotificationAccess()
         }
     }
@@ -838,20 +886,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // ---- BARD ---------------------------------------------------------------------------------
 
     private fun guideToNotificationAccess() {
-        if (goldGuideShowing) {
-            // A second tap: the player already knows the drill.
-            openNotificationAccess()
-        } else {
-            sayPages(goldGuidePages(), then = ::openNotificationAccess)
-            goldGuideShowing = true
-        }
+        // A second tap, after AGREE: the player already knows the drill.
+        if (goldGuideShowing) openNotificationAccess() else ask(Consent.NOTIFICATIONS)
     }
+
+    private fun showNotificationGuide() {
+        if (!mayBeLocked()) {
+            openNotificationAccess()
+            return
+        }
+        sfx(Sfx.SELECT)
+        sayPages(UNLOCK_PAGES + OPEN_SETTINGS_PAGE, then = ::openNotificationAccess)
+        goldGuideShowing = true
+    }
+
+    /** Android 13 and later grey out sensitive switches for apps installed from a downloaded file. */
+    private fun mayBeLocked() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !fromPlay()
 
     private fun tapBard() {
         val song = _state.value.hud.bard
         if (song == null) {
-            sfx(Sfx.SELECT)
-            if (notificationAccessEnabled(context)) say("The bard is silent. Play a song in any music app.") else guideToNotificationAccess()
+            if (notificationAccessEnabled(context)) {
+                sfx(Sfx.SELECT)
+                say("The bard is silent. Play a song in any music app.")
+            } else {
+                guideToNotificationAccess()
+            }
             return
         }
         val player = _state.value.apps.firstOrNull { it.packageName == song.packageName }
@@ -872,11 +932,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun tapSteps() {
         when (_state.value.hud.steps) {
-            StepsState.NeedsPermission -> {
-                sfx(Sfx.SELECT)
-                say("Allow physical activity access so your steps become XP.")
-                stepPermission?.let { send(Effect.RequestPermission(it)) }
-            }
+            StepsState.NeedsPermission -> ask(Consent.STEPS)
             StepsState.NoSensor -> {
                 sfx(Sfx.CANCEL)
                 say("This phone has no step counter, so XP stays still.")
@@ -913,16 +969,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             say("This phone's Android is too old to lock from here.")
             return
         }
+        if (on && !LockService.enabled(context)) {
+            ask(Consent.LOCK)
+            return
+        }
         changeSettings(if (on) "Double tap the sky to lock the phone." else "Double tap does nothing now.") { it.copy(doubleTapLock = on) }
-        if (on && !LockService.enabled(context)) sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
     }
 
     private fun doubleTapHome() {
         val s = _state.value
         if (!s.settings.doubleTapLock || s.menu != null || s.actionTarget != null) return
         if (!LockService.enabled(context)) {
-            sfx(Sfx.SELECT)
-            sayPages(lockGuidePages(), then = ::openAccessibilitySettings)
+            ask(Consent.LOCK)
             return
         }
         sfx(Sfx.CANCEL)
@@ -932,13 +990,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     /** Kept to about 58 characters a page, like the GOLD guide. */
     private fun lockGuidePages(): List<String> = buildList {
         add("Locking needs Pocket Quest's switch in Accessibility.")
-        add("It only locks the phone. Nothing on screen is read.")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add("Switch greyed out? Android locks it for apps from a file.")
-            add("Fix: App info > three dots > Allow restricted settings.")
-        }
         add("Look under Downloaded or Installed apps.")
-        add("Tap this box to open the settings.")
+        if (mayBeLocked()) addAll(UNLOCK_PAGES)
+        add(OPEN_SETTINGS_PAGE)
     }
 
     private fun openAccessibilitySettings() {
@@ -1169,6 +1223,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _state.update { it.copy(weather = null) }
             return
         }
+        ask(Consent.WEATHER)
+    }
+
+    private fun startWeather() {
         changeSettings("You look up at the sky...") { it.copy(weather = true) }
         if (hasPermission(context, WeatherSource.PERMISSION)) {
             refreshWeather()
@@ -1283,18 +1341,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         afterPages?.invoke()
     }
 
-    /** Kept to about 70 characters a page so each fits the dialogue box on small screens. */
-    private fun goldGuidePages(): List<String> = buildList {
-        add("Notification access lets GOLD count and BARD hear songs.")
-        add("LETTERS reads them only while it is open. None is kept.")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Android 13+ locks notification access for apps installed from a downloaded file.
-            add("Switch greyed out? Android locks it for apps from a file.")
-            add("Fix: App info > three dots > Allow restricted settings.")
-        }
-        add("Tap this box to open the settings.")
-    }
-
     private fun openNotificationAccess() {
         sfx(Sfx.SELECT)
         say(greeting(), greeting = true)
@@ -1353,5 +1399,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         /** After Android's wallpaper preview, wait this long before looking what is up. */
         const val LIVE_SETTLE_MILLIS = 1_500L
+
+        // Guide pages are kept to about 58 characters, so each fits the dialogue box on small screens.
+        val UNLOCK_PAGES = listOf(
+            "Switch greyed out? Android locks it for apps from a file.",
+            "Fix: App info > three dots > Allow restricted settings.",
+        )
+        const val OPEN_SETTINGS_PAGE = "Tap this box to open the settings."
     }
 }

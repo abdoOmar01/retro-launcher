@@ -64,6 +64,7 @@ import com.pocketquest.launcher.model.WindowPalette
 import com.pocketquest.launcher.pixel.Sprites
 import com.pocketquest.launcher.ui.components.AppIcon
 import com.pocketquest.launcher.ui.components.BardRow
+import com.pocketquest.launcher.ui.components.ConsentWindow
 import com.pocketquest.launcher.ui.components.CrtOverlay
 import com.pocketquest.launcher.ui.components.LaunchOverlay
 import com.pocketquest.launcher.ui.components.LocalReduceMotion
@@ -125,6 +126,8 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
         // In portrait a menu is drawn over the home screen, which TalkBack must then skip.
         // In landscape it takes the place of the right-hand columns, so nothing is covered.
         val covered = !landscape && (menuOpen || state.actionTarget != null)
+        // The question comes before everything else, for TalkBack too.
+        val asking = state.consent != null
         val topHeight = (maxHeight * 0.44f).coerceIn(if (m.compact) 356.dp else 384.dp, 420.dp)
 
         SkyBackground(state.settings.sky == Sky.NIGHT, state.weather, moving = !calm(), land = state.settings.land)
@@ -157,7 +160,7 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                         onDragEnd = { if (total < -swipe) onEvent(UiEvent.OpenPortal) },
                     ) { _, dx -> total += dx }
                 }
-                .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
+                .then(if (covered || asking) Modifier.clearAndSetSemantics { } else Modifier)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -173,6 +176,7 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
             Column(
                 Modifier
                     .fillMaxSize()
+                    .then(if (asking) Modifier.clearAndSetSemantics { } else Modifier)
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -189,6 +193,8 @@ private fun HomeContent(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Mo
                 Spacer(Modifier.height(m.dialogue + 12.dp))
             }
         }
+
+        state.consent?.let { ConsentWindow(it, state.settings.palette, onEvent) }
 
         if (state.settings.crt) CrtOverlay()
         state.launching?.let { LaunchOverlay(it, state.settings.pixelIcons) }
