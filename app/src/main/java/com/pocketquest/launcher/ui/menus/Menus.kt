@@ -566,7 +566,7 @@ private fun ColumnScope.EquipMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
 
         SectionTitle("LOCK SCREEN")
         val wide = (labelWidth("STILL", 9.sp) + 20.dp).coerceAtLeast(64.dp)
-        RoomyRow("WALLPAPER", state.liveRun?.label ?: "This scene behind Android's clock", wide * 2 + 8.dp) { beside ->
+        RoomyRow("WALLPAPER", state.liveReport ?: "This scene behind Android's clock", wide * 2 + 8.dp) { beside ->
             val button = if (beside) Modifier.width(wide) else Modifier.weight(1f)
             RetroButton("LIVE", button, description = "Live wallpaper on the lock screen") { onEvent(UiEvent.UseLiveWallpaper) }
             RetroButton("STILL", button, description = "Still picture on the lock screen") { onEvent(UiEvent.UseLockPicture) }
@@ -777,6 +777,10 @@ private fun ColumnScope.ConfigMenu(state: UiState, onEvent: (UiEvent) -> Unit) {
                 RowText("HOME APP", "Pocket Quest", Modifier.weight(1f))
                 RetroButton("CHANGE", description = "Change the home app") { onEvent(UiEvent.SetAsHome) }
             }
+        }
+        SettingRow {
+            RowText("PRIVACY", "What is read, and why", Modifier.weight(1f))
+            RetroButton("READ", description = "Read the privacy policy") { onEvent(UiEvent.OpenPrivacy) }
         }
         val context = LocalContext.current
         val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }

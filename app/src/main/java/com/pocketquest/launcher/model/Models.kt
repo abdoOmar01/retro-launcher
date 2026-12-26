@@ -1,5 +1,8 @@
 package com.pocketquest.launcher.model
 
+import java.util.Locale
+import kotlin.math.roundToInt
+
 /** One launchable activity. [key] is stable across launches: "package/class#userSerial". */
 data class AppEntry(
     val key: String,
@@ -67,6 +70,15 @@ enum class LiveRun(val label: String) {
     LESS_MOTION("LIVE stands still: less motion is on"),
     COVERED("LIVE rested behind this screen"),
     NOT_DRAWN("LIVE could not draw on this phone"),
+}
+
+/** How smoothly the live wallpaper last moved: pictures [perSecond], and how long one took. */
+data class LivePace(val perSecond: Float, val paintMillis: Int, val slowCanvas: Boolean) {
+    val label: String
+        get() {
+            val often = if (perSecond < 3) String.format(Locale.US, "%.1f", perSecond) else "${perSecond.roundToInt()}"
+            return "LIVE moved $often times a second, $paintMillis ms each" + if (slowCanvas) " (slow canvas)" else ""
+        }
 }
 
 /** EQUIP > SKY: the time of day behind the windows. */
@@ -221,6 +233,8 @@ data class UiState(
     val editingPouch: Boolean = false,
     /** The long-press window lists the pouches. */
     val choosingPouch: Boolean = false,
+    /** The window that asks for a yes before Android is asked for access. */
+    val consent: Consent? = null,
     val launching: AppEntry? = null,
     val torchOn: Boolean = false,
     /** The notifications, while LETTERS is open; null until they are read, and whenever it is closed. */
@@ -235,6 +249,8 @@ data class UiState(
     val weather: Weather? = null,
     /** What the live wallpaper did when it was last on screen; null if it has not been since the app started. */
     val liveRun: LiveRun? = null,
+    /** How fast it moved then; null until it has moved for a few seconds. */
+    val livePace: LivePace? = null,
     /** Android's "Remove animations" is on. */
     val systemReducedMotion: Boolean = false,
     /** The full-color widget screen is showing instead of the 16-bit one. */
@@ -250,6 +266,10 @@ data class UiState(
     /** The widget whose hold sheet is open. */
     val heldWidget: Int? = null,
 ) {
+    /** How the live wallpaper did, for EQUIP; null if it has not been on screen yet. */
+    val liveReport: String?
+        get() = livePace?.takeIf { liveRun == LiveRun.MOVED }?.label ?: liveRun?.label
+
     /** True when text should appear at once and nothing should blink, bob or wipe. */
     val reduceMotion: Boolean
         get() = settings.reduceMotion(systemReducedMotion)
@@ -282,7 +302,7 @@ data class UiState(
     fun home() = copy(
         menu = null, actionTarget = null, itemCursor = null, query = "", showHidden = false,
         openPouch = null, editingPouch = false, choosingPouch = false,
-        letters = null, letterCursor = null, reply = null,
+        letters = null, letterCursor = null, reply = null, consent = null,
     )
 }
 
@@ -292,6 +312,10 @@ sealed interface UiEvent {
     data class TapItem(val app: AppEntry) : UiEvent
     data class OpenMenu(val menu: Menu) : UiEvent
     data object Back : UiEvent
+
+    /** The answers to [UiState.consent]. */
+    data object Agree : UiEvent
+    data object Decline : UiEvent
     data class Act(val action: ItemAction, val app: AppEntry?) : UiEvent
     data class Query(val text: String) : UiEvent
     data object ToggleShowHidden : UiEvent
@@ -371,6 +395,7 @@ sealed interface UiEvent {
     data class EditReply(val text: String) : UiEvent
     data object SendReply : UiEvent
     data object SetAsHome : UiEvent
+    data object OpenPrivacy : UiEvent
     data object AdvanceDialogue : UiEvent
     data class UseSkill(val skill: AppShortcut) : UiEvent
 
@@ -400,6 +425,9 @@ sealed interface Effect {
     data class RequestPermission(val permission: String) : Effect
     data object OpenNotificationAccess : Effect
     data object OpenHomeSettings : Effect
+
+    /** The privacy policy, on the web. */
+    data object OpenPrivacy : Effect
     data class OpenQuest(val eventId: Long?) : Effect
     data object OpenLiveWallpaper : Effect
     data object OpenClock : Effect

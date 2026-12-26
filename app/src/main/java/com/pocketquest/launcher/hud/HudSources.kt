@@ -84,6 +84,16 @@ fun notificationAccessEnabled(context: Context): Boolean {
     return flat.split(':').any { ComponentName.unflattenFromString(it) == me }
 }
 
+/** Google Play put this app on the phone. Android 13 and later lock some switches for apps from a file, but not for these. */
+fun installedFromPlay(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    return try {
+        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == "com.android.vending"
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+}
+
 /** Latest unread count from [GoldListenerService]; null until it connects. */
 object GoldCounter {
     val count = MutableStateFlow<Int?>(null)

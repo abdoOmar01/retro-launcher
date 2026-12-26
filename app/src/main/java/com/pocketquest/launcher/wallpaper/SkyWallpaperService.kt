@@ -16,6 +16,7 @@ import androidx.annotation.RequiresApi
 import com.pocketquest.launcher.data.SettingsStore
 import com.pocketquest.launcher.hud.WeatherKeeper
 import com.pocketquest.launcher.hud.systemReducedMotion
+import com.pocketquest.launcher.model.LivePace
 import com.pocketquest.launcher.model.LiveRun
 import com.pocketquest.launcher.model.Settings
 import com.pocketquest.launcher.model.SkyPhase
@@ -55,6 +56,7 @@ class SkyWallpaperService : WallpaperService() {
         private val weatherKeeper = WeatherKeeper(applicationContext, store)
         private var weatherJob: Job? = null
         private val loop = SceneryLoop(scope, ::moves, ::rests, ::tick, ::paint)
+        private val pace = PaceMeter()
 
         /** What Android last said; null until it says anything. */
         private var seen: Boolean? = null
@@ -87,6 +89,11 @@ class SkyWallpaperService : WallpaperService() {
             restart()
         }
 
+        override fun onSurfaceCreated(holder: SurfaceHolder) {
+            super.onSurfaceCreated(holder)
+            canvases.renew()
+        }
+
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             this.width = width
@@ -94,7 +101,9 @@ class SkyWallpaperService : WallpaperService() {
             restart()
         }
 
-        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) = paint(loop.millis, moves())
+        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
+            paint(loop.millis, moves())
+        }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             width = 0
@@ -112,6 +121,7 @@ class SkyWallpaperService : WallpaperService() {
             // Some phones' previews never say that they are visible.
             val shown = (seen ?: inPreview()) && width > 0 && settings != null
             startedAt = loop.millis
+            pace.reset()
             if (shown) loop.restart() else loop.stop()
             if (!shown) {
                 weatherJob?.cancel()
@@ -152,17 +162,21 @@ class SkyWallpaperService : WallpaperService() {
             return next
         }
 
-        private fun paint(millis: Long, moving: Boolean) {
-            val now = viewNow() ?: return
-            if (width == 0 || (test == null && !surfaceHolder.surface.isValid)) return
+        /** False when there was nothing to paint on. */
+        private fun paint(millis: Long, moving: Boolean): Boolean {
+            val from = SystemClock.uptimeMillis()
+            val now = viewNow() ?: return false
+            if (width == 0 || (test == null && !surfaceHolder.surface.isValid)) return false
             val canvas = if (test != null) test.canvas() else canvases.lock()
             tell(canvas != null, moving, first = millis == startedAt)
-            if (canvas == null) return
+            if (canvas == null) return false
             try {
                 canvas.paintWallpaper(now, width, height, resources.displayMetrics.density, millis, moving)
             } finally {
                 if (test == null) surfaceHolder.unlockCanvasAndPost(canvas)
             }
+            if (moving) pace.painted(from, SystemClock.uptimeMillis(), canvases.slow)?.let { lastPace.value = it }
+            return true
         }
 
         /** Notes for EQUIP how it goes. Resting behind the home screen says nothing new about a run that was seen. */
@@ -192,6 +206,9 @@ class SkyWallpaperService : WallpaperService() {
         /** How the wallpaper did when it was last on screen. */
         val lastRun = MutableStateFlow<LiveRun?>(null)
 
+        /** How fast it last moved. */
+        val lastPace = MutableStateFlow<LivePace?>(null)
+
         fun component(context: Context) = ComponentName(context, SkyWallpaperService::class.java)
 
         /** Where Android says it shows this wallpaper. Some makers' lock screens go their own way. */
@@ -211,16 +228,33 @@ class SkyWallpaperService : WallpaperService() {
 }
 
 /**
- * A canvas to paint on: [hardware], or [software] on the few phones that have no hardware one for
- * wallpapers. Android gives null or an error where there is none, also while the surface is going away.
+ * A canvas to paint on: [hardware], or the much slower [software] one on the few phones that have no
+ * other for wallpapers. Android gives null or an error where there is none, also while the surface is
+ * coming or going.
  */
 internal class CanvasSource(private val hardware: () -> Canvas?, private val software: () -> Canvas?) {
-    private var softwareOnly = false
+    /** It paints in software: this surface took no hardware canvas. */
+    var slow = false
+        private set
+    private var failures = 0
 
     fun lock(): Canvas? {
-        if (!softwareOnly) attempt(hardware)?.let { return it }
+        if (!slow) {
+            attempt(hardware)?.let {
+                failures = 0
+                return it
+            }
+            // One failure may be bad timing, and a surface once painted in software takes no hardware canvas any more.
+            if (++failures < PATIENCE) return null
+        }
         // Only once it has worked: a surface that was painted by hardware takes no software canvas.
-        return attempt(software)?.also { softwareOnly = true }
+        return attempt(software)?.also { slow = true }
+    }
+
+    /** A new surface: hardware gets another chance. */
+    fun renew() {
+        slow = false
+        failures = 0
     }
 
     private fun attempt(lock: () -> Canvas?): Canvas? = try {
@@ -228,19 +262,60 @@ internal class CanvasSource(private val hardware: () -> Canvas?, private val sof
     } catch (e: RuntimeException) {
         null
     }
+
+    companion object {
+        /** Failures in a row before it settles for software. */
+        const val PATIENCE = 5
+    }
+}
+
+/** Counts the pictures of a moving wallpaper, for EQUIP to tell how smoothly it runs. */
+internal class PaceMeter {
+    private var since = 0L
+    private var pictures = 0
+    private var painting = 0L
+
+    fun reset() {
+        pictures = 0
+    }
+
+    /** A picture was painted [from] one moment [to] another. Gives the pace every few seconds. */
+    fun painted(from: Long, to: Long, slowCanvas: Boolean): LivePace? {
+        if (pictures == 0) {
+            since = from
+            painting = 0
+        }
+        // The picture that ends one stretch starts the next, so it counts for neither.
+        val passed = from - since
+        if (passed >= STRETCH_MILLIS) {
+            val pace = LivePace(pictures * 1_000f / passed, (painting / pictures).toInt(), slowCanvas)
+            since = from
+            pictures = 1
+            painting = to - from
+            return pace
+        }
+        pictures++
+        painting += to - from
+        return null
+    }
+
+    private companion object {
+        const val STRETCH_MILLIS = 3_000L
+    }
 }
 
 /**
  * Paints at once, then again and again while it runs: every [tick] milliseconds while the scenery
  * [moves], and once a minute while it keeps still. While it [rests] it only looks whether that is
- * over. The movement goes on from where it stopped.
+ * over. The movement goes on from where it stopped, and as fast on a phone that paints slowly.
+ * [paint] says whether it could.
  */
 internal class SceneryLoop(
     private val scope: CoroutineScope,
     private val moves: () -> Boolean,
     private val rests: () -> Boolean,
     private val tick: () -> Long,
-    private val paint: (millis: Long, moving: Boolean) -> Unit,
+    private val paint: (millis: Long, moving: Boolean) -> Boolean,
 ) {
     private var job: Job? = null
 
@@ -252,16 +327,27 @@ internal class SceneryLoop(
         stop()
         job = scope.launch {
             var last = SystemClock.uptimeMillis()
-            paint(millis, moves())
+            var painted = paint(millis, moves())
+            var took = SystemClock.uptimeMillis() - last
             while (true) {
                 val resting = rests()
                 val moving = !resting && moves()
-                val wait = if (resting) REST_MILLIS else if (moving) tick() else STILL_MILLIS
-                delay(wait)
+                delay(
+                    when {
+                        resting -> REST_MILLIS
+                        // The launcher runs on this thread too, so slow painting leaves it a third of the time.
+                        moving -> maxOf(tick() - took, took / 2, 1)
+                        painted -> STILL_MILLIS
+                        else -> RETRY_MILLIS
+                    },
+                )
                 val now = SystemClock.uptimeMillis()
-                if (moving) millis += (now - last).coerceIn(0, 2 * wait)
+                if (moving) millis += (now - last).coerceIn(0, LONGEST_STEP_MILLIS)
                 last = now
-                if (!resting) paint(millis, moving)
+                if (!resting) {
+                    painted = paint(millis, moving)
+                    took = SystemClock.uptimeMillis() - now
+                }
             }
         }
     }
@@ -272,14 +358,20 @@ internal class SceneryLoop(
     }
 
     companion object {
-        /** About 10 steps a second: half of the home screen's, to go easy on the battery. */
-        const val TICK_MILLIS = 100L
+        /** About 20 steps a second, like the home screen. */
+        const val TICK_MILLIS = 50L
 
-        /** About 5 steps a second in battery saver. */
-        const val SAVER_TICK_MILLIS = 200L
+        /** About 10 steps a second in battery saver. */
+        const val SAVER_TICK_MILLIS = 100L
+
+        /** The scenery never jumps further than this at once, such as after the phone froze the app. */
+        const val LONGEST_STEP_MILLIS = 2_000L
 
         /** How often a picture that doesn't move looks at the clock. */
         const val STILL_MILLIS = 60_000L
+
+        /** How soon a still picture that could not be painted is tried again. */
+        const val RETRY_MILLIS = 250L
 
         /** How often it looks whether it can be seen again. */
         const val REST_MILLIS = 1_000L

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketquest.launcher.R
 import com.pocketquest.launcher.model.Bard
+import com.pocketquest.launcher.model.Consent
 import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.Land
 import com.pocketquest.launcher.model.Letter
@@ -709,6 +710,12 @@ class ScreensTest {
         assertEquals(UiEvent.SetAsHome, events.last())
     }
 
+    @Test fun aboutLeadsToThePrivacyPolicy() {
+        show(base.copy(menu = Menu.CONFIG))
+        rule.onNodeWithText("READ").performScrollTo().performClick()
+        assertEquals(listOf<UiEvent>(UiEvent.OpenPrivacy), events)
+    }
+
     @Test fun arrowsShowWhereThereIsMore() {
         show(base.copy(menu = Menu.CONFIG, isHomeApp = true))
         rule.onNodeWithTag("more below").assertExists()
@@ -903,6 +910,54 @@ class ScreensTest {
     @Test fun plainMessagesAreNotTappable() {
         show(base)
         rule.onNode(clickLabelled("Continue")).assertDoesNotExist()
+    }
+
+    // ---- Consent ----
+
+    /** All of them after each other, each with both answers in view. */
+    private fun consentShots(name: String) {
+        var asked by mutableStateOf(Consent.NOTIFICATIONS)
+        rule.setContent {
+            CompositionLocalProvider(LocalIconLoader provides FakeIcons(), LocalStillFrame provides true, LocalSkyMinute provides 23 * 60, LocalMoon provides MoonPhase(300.0)) {
+                HomeScreen(base.copy(consent = asked), { events += it })
+            }
+        }
+        for (consent in Consent.entries) {
+            asked = consent
+            rule.waitForIdle()
+            rule.onNodeWithText(consent.title).assertIsDisplayed()
+            rule.onNodeWithText("NOT NOW").assertIsDisplayed()
+            rule.onNodeWithText("AGREE").assertIsDisplayed()
+            snap("$name-${consent.name.lowercase()}")
+        }
+    }
+
+    @Test fun consentWindows() = consentShots("150-consent")
+
+    @Test fun consentWindowsSmallWithLargeText() {
+        RuntimeEnvironment.setQualifiers("w360dp-h640dp-xhdpi")
+        RuntimeEnvironment.setFontScale(1.3f)
+        consentShots("151-consent-large-text")
+    }
+
+    @Test fun consentWindowsLandscape() {
+        RuntimeEnvironment.setQualifiers("w740dp-h360dp-land-xhdpi")
+        consentShots("152-consent-landscape")
+    }
+
+    @Test fun onlyItsButtonsAnswerAConsentWindow() {
+        show(base.copy(menu = Menu.EQUIP, consent = Consent.WEATHER))
+        // The menu behind it is out of reach, for TalkBack too.
+        rule.onNodeWithText("BACK").assertDoesNotExist()
+        rule.onNodeWithText("PHONE").assertDoesNotExist()
+        rule.onRoot().performTouchInput {
+            for (y in listOf(0.02f, 0.3f, 0.5f, 0.97f)) click(androidx.compose.ui.geometry.Offset(width * 0.5f, height * y))
+            swipeUp()
+        }
+        assertEquals(emptyList<UiEvent>(), events)
+        rule.onNodeWithText("NOT NOW").performClick()
+        rule.onNodeWithText("AGREE").performClick()
+        assertEquals(listOf(UiEvent.Decline, UiEvent.Agree), events)
     }
 
     // ---- Input reaches the right events ----

@@ -27,6 +27,7 @@ import com.pocketquest.launcher.hud.WeatherSource
 import com.pocketquest.launcher.model.AppEntry
 import com.pocketquest.launcher.model.AppShortcut
 import com.pocketquest.launcher.model.Bard
+import com.pocketquest.launcher.model.Consent
 import com.pocketquest.launcher.model.Effect
 import com.pocketquest.launcher.model.Hijri
 import com.pocketquest.launcher.model.ItemAction
@@ -228,14 +229,109 @@ class LauncherViewModelTest {
         scope.launch { vm.effects.collect { effects += it } }
         vm.onEvent(UiEvent.Cast(Spell.SNAP))
         vm.onEvent(UiEvent.TapQuest)
+        vm.onEvent(UiEvent.Agree)
         vm.onEvent(UiEvent.TapGold)
+        vm.onEvent(UiEvent.Agree)
         vm.onEvent(UiEvent.TapGold) // a second tap skips the guide's explanation
         vm.onEvent(UiEvent.SetAsHome)
-        vm.waitFor("effects") { effects.size == 4 }
+        vm.onEvent(UiEvent.OpenPrivacy)
+        vm.waitFor("effects") { effects.size == 5 }
         assertEquals(Effect.CastSpell(Spell.SNAP), effects[0])
         assertEquals(Effect.RequestPermission(android.Manifest.permission.READ_CALENDAR), effects[1])
         assertEquals(Effect.OpenNotificationAccess, effects[2])
         assertEquals(Effect.OpenHomeSettings, effects[3])
+        assertEquals(Effect.OpenPrivacy, effects[4])
+    }
+
+    // ---- Consent ----
+
+    /** Each access, and how the player comes to it. */
+    private val ways = mapOf(
+        Consent.NOTIFICATIONS to listOf(UiEvent.TapGold, UiEvent.TapBard),
+        Consent.LOCK to listOf(UiEvent.SetDoubleTapLock(true)),
+        Consent.WEATHER to listOf(UiEvent.SetWeather(true)),
+        Consent.CALENDAR to listOf(UiEvent.TapQuest),
+    )
+
+    @Test fun `nothing is asked of Android before AGREE, and any other way out changes nothing`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        val settings = vm.state.value.settings
+        for ((consent, taps) in ways) for (tap in taps) {
+            for (out in listOf<LauncherViewModel.() -> Unit>({ onEvent(UiEvent.Decline) }, { onEvent(UiEvent.Back) }, { onHome() })) {
+                vm.onEvent(tap)
+                assertEquals(consent, vm.state.value.consent)
+                vm.out()
+                assertNull(vm.state.value.consent)
+                // Too late for a yes.
+                vm.onEvent(UiEvent.Agree)
+                vm.onEvent(UiEvent.AdvanceDialogue)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("$tap", emptyList<Effect>(), effects)
+                assertEquals("$tap", settings, vm.state.value.settings)
+            }
+        }
+    }
+
+    @Test fun `Back answers the question first, and leaves the menu open`() {
+        val vm = newVm()
+        vm.waitFor("loading") { !it.loading }
+        vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
+        vm.onEvent(UiEvent.SetWeather(true))
+        vm.onEvent(UiEvent.Back)
+        assertNull(vm.state.value.consent)
+        assertEquals(Menu.EQUIP, vm.state.value.menu)
+    }
+
+    @Test fun `XP asks for a yes before Android's prompt`() {
+        shadowOf(app.getSystemService(android.hardware.SensorManager::class.java))
+            .addSensor(org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_STEP_COUNTER))
+        val vm = newVm()
+        vm.waitFor("the sensor") { !it.loading && it.hud.steps == StepsState.NeedsPermission }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.TapSteps)
+        assertEquals(Consent.STEPS, vm.state.value.consent)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(effects.isEmpty())
+        vm.onEvent(UiEvent.Agree)
+        vm.waitFor("the prompt") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.RequestPermission(android.Manifest.permission.ACTIVITY_RECOGNITION)), effects)
+    }
+
+    @Test fun `from Google Play there is nothing to unlock`() {
+        val vm = newVm().apply { fromPlay = { true } }
+        vm.waitFor("loading") { !it.loading }
+        val effects = mutableListOf<Effect>()
+        scope.launch { vm.effects.collect { effects += it } }
+        vm.onEvent(UiEvent.TapGold)
+        vm.onEvent(UiEvent.Agree)
+        vm.waitFor("settings opened") { effects.isNotEmpty() }
+        assertEquals(listOf<Effect>(Effect.OpenNotificationAccess), effects)
+        vm.onEvent(UiEvent.SetDoubleTapLock(true))
+        vm.onEvent(UiEvent.Agree)
+        val seen = readGuide(vm)
+        assertTrue("$seen", seen.none { it.contains("restricted") || it.contains("file") })
+    }
+
+    @Test fun `it knows whether Google Play installed it`() {
+        assertFalse(com.pocketquest.launcher.hud.installedFromPlay(app))
+        shadowOf(app.packageManager).setInstallSourceInfo(app.packageName, "com.android.vending", "com.android.vending")
+        assertTrue(com.pocketquest.launcher.hud.installedFromPlay(app))
+    }
+
+    /** Turns the guide's pages up to the last one, which opens the settings when tapped. */
+    private fun readGuide(vm: LauncherViewModel): List<String> {
+        val seen = mutableListOf(vm.state.value.message)
+        while (seen.last() != "Tap this box to open the settings.") {
+            assertTrue(vm.state.value.dialogueContinues)
+            vm.onEvent(UiEvent.AdvanceDialogue)
+            seen += vm.state.value.message
+            assertTrue("guide never ended: $seen", seen.size < 10)
+        }
+        return seen
     }
 
     // ---- Weather ----
@@ -257,6 +353,7 @@ class LauncherViewModelTest {
         assertFalse(vm.state.value.settings.weather)
 
         vm.onEvent(UiEvent.SetWeather(true))
+        vm.onEvent(UiEvent.Agree)
         vm.waitFor("the permission prompt") { effects.isNotEmpty() }
         assertEquals(listOf<Effect>(Effect.RequestPermission(WeatherSource.PERMISSION)), effects)
         assertEquals(0, asks.size)
@@ -281,6 +378,7 @@ class LauncherViewModelTest {
         val asks = mutableListOf<Unit>()
         val vm = weatherVm(WeatherReport.Known(rain), asks, mutableListOf())
         vm.onEvent(UiEvent.SetWeather(true))
+        vm.onEvent(UiEvent.Agree)
         vm.onPermissionResult()
         assertFalse(vm.state.value.settings.weather)
         assertTrue(vm.state.value.message, vm.state.value.message.startsWith("No location, no weather."))
@@ -296,6 +394,7 @@ class LauncherViewModelTest {
         assertEquals(0, asks.size)
 
         vm.onEvent(UiEvent.SetWeather(true))
+        vm.onEvent(UiEvent.Agree)
         vm.waitFor("the answer") { it.message.startsWith("No word from the clouds.") }
         assertEquals(1, asks.size)
         assertTrue(vm.state.value.settings.weather)
@@ -307,6 +406,7 @@ class LauncherViewModelTest {
         val vm = weatherVm(WeatherReport.NoAnswer, mutableListOf(), mutableListOf())
         shadowOf(app).grantPermissions(WeatherSource.PERMISSION)
         vm.onEvent(UiEvent.SetWeather(true))
+        vm.onEvent(UiEvent.Agree)
         vm.waitFor("the answer") { it.message.startsWith("No word from the clouds.") }
         kotlinx.coroutines.runBlocking { SettingsStore(app).saveWeather(rain, null) }
         vm.waitFor("the wallpaper's report") { it.weather == rain }
@@ -406,13 +506,8 @@ class LauncherViewModelTest {
         scope.launch { vm.effects.collect { effects += it } }
 
         vm.onEvent(UiEvent.TapGold)
-        val seen = mutableListOf(vm.state.value.message)
-        while (seen.last() != "Tap this box to open the settings.") {
-            assertTrue(vm.state.value.dialogueContinues)
-            vm.onEvent(UiEvent.AdvanceDialogue)
-            seen += vm.state.value.message
-            assertTrue("guide never ended: $seen", seen.size < 10)
-        }
+        vm.onEvent(UiEvent.Agree)
+        val seen = readGuide(vm)
         assertTrue(seen.toString(), seen.any { it.contains("Allow restricted settings") }) // Android 13+ (tests run on 35)
         seen.forEach { assertTrue("too long for a small screen: $it", it.length <= 58) }
         shadowOf(Looper.getMainLooper()).idle()
@@ -429,6 +524,7 @@ class LauncherViewModelTest {
         val vm = newVm()
         vm.waitFor("loading") { !it.loading }
         vm.onEvent(UiEvent.TapGold)
+        vm.onEvent(UiEvent.Agree)
         vm.onEvent(UiEvent.OpenMenu(Menu.EQUIP))
         assertFalse(vm.state.value.dialogueContinues)
         vm.onEvent(UiEvent.AdvanceDialogue) // nothing left to advance
@@ -550,16 +646,14 @@ class LauncherViewModelTest {
         val effects = mutableListOf<Effect>()
         scope.launch { vm.effects.collect { effects += it } }
 
+        vm.onEvent(UiEvent.SetDoubleTapLock(false)) // as another test may have left it on
         vm.onEvent(UiEvent.DoubleTapHome) // off: nothing happens
+        assertNull(vm.state.value.consent)
         vm.onEvent(UiEvent.SetDoubleTapLock(true))
+        assertFalse(vm.state.value.settings.doubleTapLock) // not before AGREE
+        vm.onEvent(UiEvent.Agree)
         assertTrue(vm.state.value.settings.doubleTapLock)
-        val seen = mutableListOf(vm.state.value.message)
-        while (seen.last() != "Tap this box to open the settings.") {
-            assertTrue(vm.state.value.dialogueContinues)
-            vm.onEvent(UiEvent.AdvanceDialogue)
-            seen += vm.state.value.message
-            assertTrue("guide never ended: $seen", seen.size < 10)
-        }
+        val seen = readGuide(vm)
         assertTrue(seen.toString(), seen.any { it.contains("Allow restricted settings") })
         seen.forEach { assertTrue("too long for a small screen: $it", it.length <= 58) }
         vm.onEvent(UiEvent.AdvanceDialogue)
@@ -731,8 +825,7 @@ class LauncherViewModelTest {
         val vm = newVm()
         vm.waitFor("loading") { !it.loading }
         vm.onEvent(UiEvent.TapBard)
-        assertTrue(vm.state.value.dialogueContinues)
-        assertTrue(vm.state.value.message, vm.state.value.message.contains("BARD"))
+        assertEquals(Consent.NOTIFICATIONS, vm.state.value.consent)
         assertNull(vm.state.value.hud.bard)
     }
 
