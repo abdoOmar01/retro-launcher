@@ -80,7 +80,8 @@ jobs:
 
       - name: Name the files
         run: |
-          name="pocket-quest-${GITHUB_REF_NAME}"
+          # A run started by hand can be on a branch with slashes in its name.
+          name="pocket-quest-${GITHUB_REF_NAME//\//-}"
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$name.apk"
           cp app/build/outputs/bundle/release/app-release.aab "dist/$name.aab"
