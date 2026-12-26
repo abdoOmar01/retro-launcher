@@ -216,9 +216,8 @@ event's title and time.
   on the JVM so far.
 - How much battery the moving scenery uses has not been measured yet, on the home screen or as a live wallpaper.
   The live wallpaper moves only while it can be seen, and in half as many steps in battery saver.
-- Android doesn't let apps replace the lock screen itself, only its wallpaper. On the first phone LIVE was
-  tried on (a Tecno) it moves since 0.8.0, but only about three times a second; 0.9.0 has fixes for that which have not been confirmed there
-  yet. The line under WALLPAPER says how often it moved. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
+- Android doesn't let apps replace the lock screen itself, only its wallpaper. LIVE works on
+  the first phone it was tried on (a Tecno) since 0.9.0. The line under WALLPAPER says how often it moved. Some makers' lock screens don't show other apps' live wallpapers; STILL is for those.
 - Before Android 14 a live wallpaper is always the home screen's too, so LIVE also shows behind PORTAL's widgets.
 - STILL doesn't change with the time of day, the weather or a new scene until you tap it again.
 - The moon's phase is the real one, drawn as the northern half of the world sees it. Its path is not: it is up from
